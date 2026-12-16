@@ -1393,9 +1393,18 @@ html:has(.dark>.care-portal),body:has(.dark>.care-portal){background:#08130f;col
 @media(max-width:760px){
  .portal-icon-button .portal-icon-label{display:none}
  .portal-icon-button{padding:0 10px}
- .portal-app .portal-tabs>button{flex-direction:column;gap:4px;min-height:60px;padding:0 6px;font-size:11.5px}
- .portal-app .portal-facts{grid-template-columns:minmax(0,1fr)}
- .portal-fact{padding:10px 12px}
+ .portal-app .portal-hero{gap:10px;padding:12px 14px}
+ .portal-app .portal-hero-copy{gap:3px}
+ .portal-app .portal-hero h1{font-size:20px}
+ .portal-app .portal-hero-copy>p{font-size:12px;line-height:1.35}
+ .portal-app .portal-hero [role=status]{margin-top:0;font-size:10.5px}
+ .portal-app .portal-tabs>button{flex-direction:column;gap:4px;min-height:54px;padding:0 6px;font-size:11.5px}
+ .portal-app .portal-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .portal-fact{flex-direction:column;align-items:flex-start;gap:4px;padding:8px 9px;border-radius:10px}
+ .portal-fact-icon{width:24px;height:24px;border-radius:7px}
+ .portal-fact-icon svg{width:14px;height:14px}
+ .portal-fact-copy small{font-size:9px;letter-spacing:.04em}
+ .portal-fact-copy strong{font-size:11.5px}
  .portal-app .care-diet-columns{grid-template-columns:minmax(0,1fr)}
  .portal-app .care-access-steps{grid-template-columns:minmax(0,1fr)}
  .portal-app .agenda-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1601,6 +1610,9 @@ html:has(.dark>.care-portal),body:has(.dark>.care-portal){background:#08130f;col
 /* Container queries: la tarjeta decide su reflujo, no la pantalla. */
 .portal-app .portal-hero{container-type:inline-size}
 @container (max-width:34rem){
+ .portal-app .portal-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+}
+@container (max-width:21rem){
  .portal-app .portal-facts{grid-template-columns:minmax(0,1fr)}
 }
 .portal-app .care-diet-column{container-type:inline-size}

@@ -1,13 +1,17 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ShieldCheck, Users, Clock, Plus, RefreshCw, Search, Trash2,
-  AlertTriangle, CheckCircle2, PauseCircle, X, SlidersHorizontal, History as HistoryIcon, ExternalLink, Copy
+  AlertTriangle, CheckCircle2, PauseCircle, X, SlidersHorizontal, History as HistoryIcon, ExternalLink, Copy, Eye
 } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { db, retryCloudSave } from "@/lib/db";
-import { grantPortal, memberships, type PortalMembership } from "@/lib/client-portal";
+import { grantPortal, memberships, readPortal, writeActivity, type PortalMembership } from "@/lib/client-portal";
+import { extractRoutineOnlyCheckIn } from "@/lib/portal-checkin";
+import { extractQuestionnaireState } from "./PortalOnboardingQuestionnaire";
+import { trainingDateValue } from "@/lib/training";
+import type { Activity } from "@/lib/training-tracking";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { revealFocusedCascade } from "@/lib/page-cascade";
 import type { Client } from "@/types";
@@ -94,6 +98,9 @@ export function AdminPanel() {
   const [clientQuery, setClientQuery] = useState("");
   const [clientAccessFilter, setClientAccessFilter] = useState<"all" | "enabled" | "disabled">("all");
   const [clientEmailDrafts, setClientEmailDrafts] = useState<Record<number, string>>({});
+  const [expandedPortalClientId, setExpandedPortalClientId] = useState<number | null>(null);
+  const [portalPreviewActivity, setPortalPreviewActivity] = useState<Record<number, Activity[]>>({});
+  const [loadingPortalPreviewId, setLoadingPortalPreviewId] = useState<number | null>(null);
   const [selected, setSelected] = useState<Coach | null>(null);
   const [adding, setAdding] = useState(false);
   const [email, setEmail] = useState("");
@@ -116,6 +123,73 @@ export function AdminPanel() {
       // Ignore transient membership read failure.
     }
   }, []);
+
+  const loadPortalPreview = useCallback(
+    async (clientId: number) => {
+      if (expandedPortalClientId === clientId) {
+        setExpandedPortalClientId(null);
+        return;
+      }
+      setExpandedPortalClientId(clientId);
+      let ownerId = portalOwnerId;
+      if (!ownerId) {
+        const { data } = await supabase.auth.getUser();
+        ownerId = data.user?.id ?? "";
+        if (ownerId) setPortalOwnerId(ownerId);
+      }
+      if (!ownerId) return;
+      setLoadingPortalPreviewId(clientId);
+      try {
+        const result = await readPortal(ownerId, clientId);
+        setPortalPreviewActivity((prev) => ({ ...prev, [clientId]: result.activity }));
+      } catch {
+        // Keep local summary visible even if remote activity read fails.
+      } finally {
+        setLoadingPortalPreviewId((current) => (current === clientId ? null : current));
+      }
+    },
+    [expandedPortalClientId, portalOwnerId]
+  );
+
+  const toggleRoutineOnlyForClient = async (client: Client, nextEnabled: boolean) => {
+    let ownerId = portalOwnerId;
+    if (!ownerId) {
+      const { data } = await supabase.auth.getUser();
+      ownerId = data.user?.id ?? "";
+      if (ownerId) setPortalOwnerId(ownerId);
+    }
+    if (!ownerId) return;
+    const currentActivity = portalPreviewActivity[client.id] ?? [];
+    const currentConfig = extractRoutineOnlyCheckIn(currentActivity).latestConfig;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await writeActivity(ownerId, client.id, {
+        id: currentConfig?.id ?? crypto.randomUUID(),
+        kind: "event",
+        data: {
+          date: trainingDateValue(),
+          completed: false,
+          title: "Check-in solo rutina",
+          event_type: "routine_only_checkin",
+          enabled: nextEnabled,
+          updated_at: new Date().toISOString(),
+        },
+      });
+      const refreshed = await readPortal(ownerId, client.id);
+      setPortalPreviewActivity((prev) => ({ ...prev, [client.id]: refreshed.activity }));
+      setNotice(
+        nextEnabled
+          ? `Check-in de solo rutina activado para ${client.name}.`
+          : `Check-in completo restaurado para ${client.name}.`
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo actualizar el modo de check-in.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const togglePortalAccess = async (client: Client, nextEnabled: boolean) => {
     const targetEmail = (clientEmailDrafts[client.id] ?? client.email ?? "").trim().toLowerCase();
@@ -571,8 +645,16 @@ export function AdminPanel() {
                         const membership = membershipMap.get(c.id);
                         const isEnabled = Boolean(membership?.enabled);
                         const currentEmail = clientEmailDrafts[c.id] ?? membership?.email ?? c.email ?? "";
+                        const isExpanded = expandedPortalClientId === c.id;
+                        const plansCount = db.getMealPlans(c.id).length;
+                        const programs = db.getTrainingPrograms(c.id);
+                        const activePrograms = programs.filter((p) => p.status === "active").length;
+                        const activity = portalPreviewActivity[c.id] ?? [];
+                        const routineOnly = extractRoutineOnlyCheckIn(activity).enabled;
+                        const qState = extractQuestionnaireState(activity);
                         return (
-                          <tr key={c.id} className="admin-coach-row">
+                          <Fragment key={c.id}>
+                          <tr className="admin-coach-row">
                             <td>
                               <div className="admin-account-cell">
                                 <span className="admin-avatar" aria-hidden="true">
@@ -607,7 +689,7 @@ export function AdminPanel() {
                               </span>
                             </td>
                             <td>
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <button
                                   type="button"
                                   disabled={busy || !currentEmail.trim()}
@@ -616,13 +698,95 @@ export function AdminPanel() {
                                 >
                                   {isEnabled ? "Revocar" : "Habilitar portal"}
                                 </button>
-                                <Link href={`/clients/${c.id}`} className="admin-manage-btn">
+                                <button
+                                  type="button"
+                                  onClick={() => void loadPortalPreview(c.id)}
+                                  className="admin-manage-btn"
+                                  aria-expanded={isExpanded}
+                                >
+                                  <Eye size={13} />
+                                  {isExpanded ? "Ocultar" : "Ver portal"}
+                                </button>
+                                <Link href={`/clients/${c.id}/care`} className="admin-manage-btn">
                                   <ExternalLink size={13} />
-                                  Expediente
+                                  Seguimiento
                                 </Link>
                               </div>
                             </td>
                           </tr>
+                          {isExpanded && (
+                            <tr className="admin-coach-row">
+                              <td colSpan={5}>
+                                <div className="rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-3.5 grid gap-3">
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div>
+                                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                                        Visible en el portal de {c.name}
+                                      </p>
+                                      <p className="text-xs text-gray-400">
+                                        {loadingPortalPreviewId === c.id
+                                          ? "Consultando configuración del portal…"
+                                          : isEnabled
+                                            ? "El cliente puede entrar a /portal con estos módulos."
+                                            : "Portal desactivado: habilítalo para que pueda iniciar sesión."}
+                                      </p>
+                                    </div>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <button
+                                        type="button"
+                                        disabled={busy || loadingPortalPreviewId === c.id}
+                                        onClick={() => void toggleRoutineOnlyForClient(c, !routineOnly)}
+                                        className="admin-manage-btn"
+                                      >
+                                        {routineOnly ? "Check-in: Solo rutina (cambiar)" : "Activar check-in solo rutina"}
+                                      </button>
+                                      <Link href={`/clients/${c.id}`} className="admin-manage-btn">
+                                        <ExternalLink size={13} />
+                                        Expediente
+                                      </Link>
+                                    </div>
+                                  </div>
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
+                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Dieta</span>
+                                      <strong className="text-white">
+                                        {plansCount > 0 ? `${plansCount} ${plansCount === 1 ? "plan" : "planes"}` : "Sin dieta"}
+                                      </strong>
+                                    </div>
+                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
+                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Rutina</span>
+                                      <strong className="text-white">
+                                        {activePrograms > 0
+                                          ? `${activePrograms} publicada${activePrograms === 1 ? "" : "s"}`
+                                          : programs.length > 0
+                                            ? "En borrador"
+                                            : "Sin rutina"}
+                                      </strong>
+                                    </div>
+                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
+                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Check-in</span>
+                                      <strong className="text-white">
+                                        {routineOnly ? "Solo rutina (con fotos)" : "Completo (dieta y rutina)"}
+                                      </strong>
+                                    </div>
+                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
+                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Cuestionario</span>
+                                      <strong className="text-white">
+                                        {qState.response ? "Completado" : qState.enabled ? "Activo" : "Desactivado"}
+                                      </strong>
+                                    </div>
+                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
+                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Agenda y Chat</span>
+                                      <strong className="text-white">
+                                        {isEnabled ? "Disponibles" : "Sin acceso"}
+                                      </strong>
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                          </Fragment>
                         );
                       })}
                     </tbody>
