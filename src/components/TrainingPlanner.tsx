@@ -192,7 +192,7 @@ export function TrainingPlanner() {
     mutate(program => { replaceTrainingDays(program,week,trainingDays(program,week).filter(day => day.id !== selectedDay.id).map((day, index) => ({ ...day, day_number: index + 1 }))); syncSplitFromDays(program, week); }); setDayId(fallback);
   };
 
-  return <div className="training-page" data-page-cascade onFocusCapture={revealFocusedCascade}>
+  return <div className="training-page pb-24" data-page-cascade onFocusCapture={revealFocusedCascade}>
     <header className="training-hero training-hero-compact" data-cascade="0">
       <div>
         <div className="training-hero-top">
