@@ -24,9 +24,15 @@ function dateLabel(value: string): string {
 }
 
 function adherenceAverage(portal: PortalCheckInRecord): number | null {
-  if (!portal.adherence) return null;
-  const main = [portal.adherence.meals, portal.adherence.supplements, portal.adherence.training, portal.adherence.cardio];
-  return Math.round(main.reduce((total, value) => total + value, 0) / main.length);
+  if (portal.adherence) {
+    const main = [portal.adherence.meals, portal.adherence.supplements, portal.adherence.training, portal.adherence.cardio];
+    return Math.round(main.reduce((total, value) => total + value, 0) / main.length);
+  }
+  if (portal.mode === 'routine_only' && portal.routineAdherence) {
+    const routine = [portal.routineAdherence.training, portal.routineAdherence.cardio].filter((v): v is number => typeof v === 'number');
+    if (routine.length) return Math.round(routine.reduce((total, value) => total + value, 0) / routine.length);
+  }
+  return null;
 }
 
 interface Props {
@@ -143,14 +149,16 @@ export function CoachCheckInInbox({ clientId, clientName, activity, canImport, t
         {visible.map((record) => {
           const target = targets.get(record.id)!;
           const older = records[records.indexOf(record) + 1];
-          const delta = older ? Math.round((record.weight - older.weight) * 10) / 10 : null;
+          const delta = record.weight !== undefined && older?.weight !== undefined ? Math.round((record.weight - older.weight) * 10) / 10 : null;
           const adherence = adherenceAverage(record);
           const measurements = Object.entries(measurementFields).filter(([key]) => record.measurements[key as keyof typeof record.measurements] !== undefined);
-          const wellbeing = record.adherence
-            ? (Object.entries({ ...adherenceFields, ...wellbeingFields }) as [keyof Adherence, string][]).filter(([key]) => record.adherence?.[key] !== undefined)
+          const adherenceSource = record.adherence ?? record.routineAdherence;
+          const wellbeing = adherenceSource
+            ? (Object.entries({ ...adherenceFields, ...wellbeingFields }) as [keyof Adherence, string][]).filter(([key]) => adherenceSource[key as keyof typeof adherenceSource] !== undefined)
             : [];
           const openDetails = measurements.length > 0 || wellbeing.length > 0;
           const updateExisting = target.status === 'update';
+          const canStoreCheckIn = record.weight !== undefined || updateExisting;
 
           return (
             <li
@@ -161,7 +169,8 @@ export function CoachCheckInInbox({ clientId, clientName, activity, canImport, t
             >
               <div className="checkin-inbox-main">
                 <time dateTime={record.date}>{dateLabel(record.date)}</time>
-                <strong>{record.weight} kg</strong>
+                {record.mode === 'routine_only' && <span className="checkin-inbox-badge">Solo rutina</span>}
+                {record.weight !== undefined && <strong>{record.weight} kg</strong>}
                 {delta !== null && delta !== 0 && (
                   <span className="checkin-inbox-delta">{delta > 0 ? '+' : '−'}{Math.abs(delta).toFixed(1)} kg</span>
                 )}
@@ -193,7 +202,7 @@ export function CoachCheckInInbox({ clientId, clientName, activity, canImport, t
                       <div key={key}><dt>{label}</dt><dd>{record.measurements[key as keyof typeof record.measurements]} cm</dd></div>
                     ))}
                     {wellbeing.map(([key, label]) => (
-                      <div key={key}><dt>{label}</dt><dd>{record.adherence![key]}{key in wellbeingFields ? ' / 5' : '%'}</dd></div>
+                      <div key={key}><dt>{label}</dt><dd>{adherenceSource?.[key as keyof typeof adherenceSource]}{key in wellbeingFields ? ' / 5' : '%'}</dd></div>
                     ))}
                   </dl>
                 </details>
@@ -204,6 +213,8 @@ export function CoachCheckInInbox({ clientId, clientName, activity, canImport, t
                   <span className="checkin-inbox-imported"><ClipboardCheck size={15} aria-hidden="true" /> Ya está en el check-in del cliente</span>
                 ) : !canImport ? (
                   <span className="checkin-inbox-imported">Solo el coach asignado puede importarlo.</span>
+                ) : !canStoreCheckIn ? (
+                  <span className="checkin-inbox-imported">Sin peso corporal (solo lectura de rutina y fotos).</span>
                 ) : confirming === record.id ? (
                   <div className="checkin-inbox-confirm" role="group" aria-label="Confirmar importación">
                     <p>Se copiarán peso, notas, medidas, adherencia y fotos al check-in {updateExisting ? 'existente' : 'nuevo'} del {dateLabel(record.date)}. ¿Continuar?</p>

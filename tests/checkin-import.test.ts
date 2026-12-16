@@ -136,3 +136,18 @@ test('importPortalCheckIn copia datos y fotos una sola vez', () => {
   assert.equal(store.rows.length, 1, 'retrying never duplicates the local check-in');
   assert.equal(store.photos.length, 2, 'retrying never duplicates photos');
 });
+
+test('readPortalCheckIn soporta check-in de solo rutina sin peso y con fotos', () => {
+  const portal = readPortalCheckIn(activity({
+    mode: 'routine_only',
+    date: '2026-12-15',
+    adherence: { training: 90, cardio: 85, energy: 4, sleep: 5 },
+    notes: 'Sin molestias en hombro',
+    photos: [complete.photos[0]],
+  }));
+  assert.ok(portal);
+  assert.equal(portal.mode, 'routine_only');
+  assert.equal(portal.weight, undefined);
+  assert.deepEqual(portal.routineAdherence, { training: 90, cardio: 85, energy: 4, sleep: 5 });
+  assert.equal(portal.photos.length, 1);
+});

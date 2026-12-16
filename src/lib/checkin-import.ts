@@ -1,18 +1,21 @@
 import type { Activity } from './training-tracking';
 import type { Adherence, BodyMeasurements, CheckIn, PhotoRef, PhotoAngle } from '@/types';
-import { measurementFields, photoAngles, portalCheckInPhotoPath } from './portal-checkin';
+import { measurementFields, photoAngles, portalCheckInPhotoPath, type PortalCheckInMode } from './portal-checkin';
 import { validTrainingDate } from './training';
 
 const adherenceKeys = ['meals', 'supplements', 'training', 'cardio', 'energy', 'sleep', 'hunger', 'libido', 'digestion'] as const;
+const routineKeys = ['training', 'cardio', 'energy', 'sleep'] as const;
 
 export interface PortalCheckInRecord {
   /** UUID de `dietforge_client_activity`; es la clave de idempotencia de la importación. */
   id: string;
+  mode: PortalCheckInMode;
   date: string;
-  weight: number;
+  weight?: number;
   bodyFat?: number;
   measurements: BodyMeasurements;
   adherence?: Adherence;
+  routineAdherence?: Partial<Pick<Adherence, 'training' | 'cardio' | 'energy' | 'sleep'>>;
   notes: string;
   photos: { angle: PhotoAngle; path: string }[];
 }
@@ -58,10 +61,13 @@ function numberInRange(value: unknown, min: number, max: number): number | null 
 export function readPortalCheckIn(activity: Activity): PortalCheckInRecord | null {
   if (activity.kind !== 'checkin') return null;
   const data = activity.data ?? {};
+  const mode: PortalCheckInMode = data.mode === 'routine_only' ? 'routine_only' : 'full';
   const date = typeof data.date === 'string' ? data.date.slice(0, 10) : '';
   if (!validTrainingDate(date)) return null;
-  const weight = numberInRange(data.weight, 20, 500);
-  if (weight === null) return null;
+  const hasWeight = data.weight !== undefined && data.weight !== null && data.weight !== '';
+  const weight = hasWeight ? numberInRange(data.weight, 20, 500) : undefined;
+  if (mode !== 'routine_only' && (weight === undefined || weight === null)) return null;
+  if (mode === 'routine_only' && hasWeight && weight === null) return null;
 
   const rawMeasurements = data.measurements && typeof data.measurements === 'object' ? data.measurements as Record<string, unknown> : {};
   const measurements: BodyMeasurements = {};
@@ -76,6 +82,10 @@ export function readPortalCheckIn(activity: Activity): PortalCheckInRecord | nul
     const wellbeing = key === 'energy' || key === 'sleep' || key === 'hunger' || key === 'libido' || key === 'digestion';
     const value = numberInRange(rawAdherence[key], wellbeing ? 1 : 0, wellbeing ? 5 : 100);
     if (value !== null) adherence[key] = wellbeing ? Math.round(value) : value;
+  }
+  const routineAdherence: NonNullable<PortalCheckInRecord['routineAdherence']> = {};
+  for (const key of routineKeys) {
+    if (adherence[key] !== undefined) routineAdherence[key] = adherence[key];
   }
 
   const photos: PortalCheckInRecord['photos'] = [];
@@ -92,12 +102,14 @@ export function readPortalCheckIn(activity: Activity): PortalCheckInRecord | nul
   const bodyFat = numberInRange(data.body_fat, 0, 70) ?? undefined;
   return {
     id: activity.id,
+    mode,
     date,
-    weight,
+    ...(weight !== undefined && weight !== null ? { weight } : {}),
     ...(bodyFat !== undefined ? { bodyFat } : {}),
     measurements,
     // Solo se importa la adherencia completa: un registro parcial no debe inventar respuestas.
     ...(Object.keys(adherence).length === adherenceKeys.length ? { adherence: adherence as Adherence } : {}),
+    ...(mode === 'routine_only' && Object.keys(routineAdherence).length ? { routineAdherence } : {}),
     notes: typeof data.notes === 'string' ? data.notes.slice(0, 5000) : '',
     photos,
   };
@@ -120,11 +132,15 @@ export function checkInImportTarget(checkins: CheckIn[], portal: PortalCheckInRe
  * La grasa corporal y el feedback del coach no vienen del portal, así que se conservan.
  */
 export function portalCheckInFields(portal: PortalCheckInRecord, clientId: number, existing?: CheckIn): ImportedCheckInFields {
+  const weight = portal.weight ?? existing?.weight;
+  if (weight === undefined) {
+    throw new Error('Este check-in de solo rutina no incluye peso corporal; consúltalo aquí con sus fotos y notas.');
+  }
   const measurements: BodyMeasurements = { ...(existing?.measurements ?? {}), ...portal.measurements };
   return {
     client_id: clientId,
     date: portal.date,
-    weight: portal.weight,
+    weight,
     ...(portal.bodyFat !== undefined || existing?.body_fat !== undefined ? { body_fat: portal.bodyFat ?? existing?.body_fat } : {}),
     ...(Object.keys(measurements).length ? { measurements } : {}),
     ...(portal.adherence ?? existing?.adherence ? { adherence: portal.adherence ?? existing?.adherence } : {}),
