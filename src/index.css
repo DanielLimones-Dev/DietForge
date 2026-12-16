@@ -1516,8 +1516,8 @@ html:has(.dark>.care-portal),body:has(.dark>.care-portal){background:#08130f;col
 .dark .portal-app .portal-plan[open]>summary{background:#122c24}
 .dark .portal-app .portal-optional[open]>summary{background:#132621}
 .dark .portal-app .portal-auth-error{border-color:#5c2732;background:#2c151a;color:#ff9bad}
-.portal-app .care-form button{min-height:44px;padding:0 16px;border:1px solid var(--p-line);border-radius:11px;background:var(--p-surface);color:var(--p-brand-strong);font-size:12.5px;font-weight:700;transition:background .18s,border-color .18s}
-.portal-app .care-form button:hover:not(:disabled){background:var(--p-brand-soft);border-color:color-mix(in srgb,var(--p-brand) 40%,var(--p-line))}
+.portal-app .care-form button:not(.portal-button-primary){min-height:44px;padding:0 16px;border:1px solid var(--p-line);border-radius:11px;background:var(--p-surface);color:var(--p-brand-strong);font-size:12.5px;font-weight:700;transition:background .18s,border-color .18s}
+.portal-app .care-form button:not(.portal-button-primary):hover:not(:disabled){background:var(--p-brand-soft);border-color:color-mix(in srgb,var(--p-brand) 40%,var(--p-line))}
 .portal-app .care-form :is(input,select,textarea){min-height:42px;padding:9px 11px;border:1px solid var(--p-line);border-radius:10px;background:var(--p-soft);color:var(--p-ink);font-size:13px}
 .portal-app .care-form :is(input,select,textarea):focus{border-color:var(--p-brand);background:var(--p-surface);box-shadow:0 0 0 3px color-mix(in srgb,var(--p-brand) 18%,transparent);outline:none}
 
