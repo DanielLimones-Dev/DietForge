@@ -139,11 +139,10 @@ test('importPortalCheckIn copia datos y fotos una sola vez', () => {
 
 test('readPortalCheckIn soporta check-in de solo rutina sin peso y con fotos', () => {
   const portal = readPortalCheckIn(activity({
-    mode: 'routine_only',
-    weight: 1,
+    weight: 20,
     date: '2026-12-15',
     adherence: { training: 90, cardio: 85, energy: 4, sleep: 5 },
-    notes: 'Sin molestias en hombro',
+    notes: '[Solo rutina]\nSin molestias en hombro',
     photos: [complete.photos[0]],
   }));
   assert.ok(portal);

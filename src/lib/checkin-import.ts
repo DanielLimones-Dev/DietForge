@@ -61,10 +61,15 @@ function numberInRange(value: unknown, min: number, max: number): number | null 
 export function readPortalCheckIn(activity: Activity): PortalCheckInRecord | null {
   if (activity.kind !== 'checkin') return null;
   const data = activity.data ?? {};
-  const mode: PortalCheckInMode = data.mode === 'routine_only' ? 'routine_only' : 'full';
+  const rawNotes = typeof data.notes === 'string' ? data.notes : '';
+  const hasRoutineNoWeightMarker = rawNotes.startsWith('[Solo rutina]') || rawNotes.startsWith('[Cuestionario inicial de rutina]');
+  const hasRoutineWithWeightMarker = rawNotes.startsWith('[Solo rutina con peso]');
+  const mode: PortalCheckInMode =
+    data.mode === 'routine_only' || hasRoutineNoWeightMarker || hasRoutineWithWeightMarker ? 'routine_only' : 'full';
   const date = typeof data.date === 'string' ? data.date.slice(0, 10) : '';
   if (!validTrainingDate(date)) return null;
-  const isSentinelWeight = mode === 'routine_only' && data.weight === 1;
+  const isSentinelWeight =
+    mode === 'routine_only' && (data.weight === 1 || (hasRoutineNoWeightMarker && data.weight === 20));
   const hasWeight = !isSentinelWeight && data.weight !== undefined && data.weight !== null && data.weight !== '';
   const weight = hasWeight ? numberInRange(data.weight, 20, 500) : undefined;
   if (mode !== 'routine_only' && (weight === undefined || weight === null)) return null;

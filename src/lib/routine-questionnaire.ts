@@ -28,6 +28,8 @@ export const ROUTINE_EQUIPMENT_OPTIONS = [
   'Bandas / peso corporal',
 ] as const;
 
+export const ROUTINE_QUESTIONNAIRE_MARKER = '[Cuestionario inicial de rutina]';
+
 export interface RoutineQuestionnaireData {
   daysPerWeek: number;
   sessionMinutes: number;
@@ -51,6 +53,39 @@ export interface RoutineQuestionnaireInput {
   notes: string;
 }
 
+export function parseRoutineQuestionnaireNotes(notes: string, fallbackDate = ''): RoutineQuestionnaireData | null {
+  if (!notes.startsWith(ROUTINE_QUESTIONNAIRE_MARKER)) return null;
+  const lines = notes.split('\n');
+  const get = (prefix: string) => {
+    const line = lines.find((l) => l.startsWith(prefix));
+    return line ? line.slice(prefix.length).trim() : '';
+  };
+  const disp = get('Días disponibles:');
+  const daysMatch = disp.match(/(\d+)\s*días/);
+  const minMatch = disp.match(/(\d+)\s*min/);
+  const painRaw = get('Dolores/molestias:');
+  const painParts =
+    painRaw && painRaw !== 'Ninguno reportado'
+      ? painRaw.split(' · ').map((s) => s.trim()).filter(Boolean)
+      : [];
+  const painAreas = painParts.filter((p) => (ROUTINE_PAIN_AREAS as readonly string[]).includes(p));
+  const painDetails = painParts.filter((p) => !(ROUTINE_PAIN_AREAS as readonly string[]).includes(p)).join(' · ');
+  const prioritiesRaw = get('Prioridades:');
+  const priorities = prioritiesRaw ? prioritiesRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+
+  return {
+    daysPerWeek: daysMatch ? Number(daysMatch[1]) : 4,
+    sessionMinutes: minMatch ? Number(minMatch[1]) : 60,
+    experience: get('Experiencia:') || 'Intermedio',
+    painAreas,
+    painDetails,
+    priorities,
+    equipment: get('Equipo:') || 'Gimnasio completo',
+    notes: get('Notas:'),
+    submittedAt: fallbackDate,
+  };
+}
+
 export function extractRoutineQuestionnaireState(activity: Activity[]): {
   latestConfig: Activity | null;
   enabled: boolean;
@@ -69,11 +104,18 @@ export function extractRoutineQuestionnaireState(activity: Activity[]): {
 
   const response =
     activity.find(
-      (a) => a.kind === 'checkin' && a.data?.event_type === 'routine_questionnaire_response'
+      (a) =>
+        a.kind === 'checkin' &&
+        (a.data?.event_type === 'routine_questionnaire_response' ||
+          (typeof a.data?.notes === 'string' && a.data.notes.startsWith(ROUTINE_QUESTIONNAIRE_MARKER)))
     ) ?? null;
   const raw = response?.data?.routine_questionnaire;
   const data =
-    raw && typeof raw === 'object' ? (raw as RoutineQuestionnaireData) : null;
+    raw && typeof raw === 'object'
+      ? (raw as RoutineQuestionnaireData)
+      : typeof response?.data?.notes === 'string'
+        ? parseRoutineQuestionnaireNotes(response.data.notes, String(response.data.date ?? ''))
+        : null;
 
   return { latestConfig, enabled, response, data };
 }
@@ -90,13 +132,12 @@ export function buildRoutineQuestionnaireCheckIn(
   const painAreas = input.painAreas.map((v) => v.trim()).filter(Boolean).slice(0, 10);
   const priorities = input.priorities.map((v) => v.trim()).filter(Boolean).slice(0, 10);
   const painDetails = input.painDetails.trim().slice(0, 1000);
-  const notes = input.notes.trim().slice(0, 2000);
+  const notes = input.notes.trim().slice(0, 2000).replace(/\n+/g, ' ');
   const experience = input.experience.trim() || 'Intermedio';
   const equipment = input.equipment.trim() || 'Gimnasio completo';
-  const submittedAt = new Date().toISOString();
 
   const summaryLines = [
-    'Cuestionario inicial de rutina',
+    ROUTINE_QUESTIONNAIRE_MARKER,
     `Días disponibles: ${input.daysPerWeek} días/semana · ${input.sessionMinutes} min/sesión`,
     `Experiencia: ${experience}`,
     `Equipo: ${equipment}`,
@@ -107,28 +148,16 @@ export function buildRoutineQuestionnaireCheckIn(
     notes ? `Notas: ${notes}` : '',
   ].filter(Boolean);
 
+  // `dietforge_validate_checkin` only permits standard checkin keys and weight 20..500.
   return {
     error: null,
     activity: {
       id: crypto.randomUUID(),
       kind: 'checkin',
       data: {
-        mode: 'routine_only',
-        weight: 1,
         date: trainingDateValue(),
-        notes: summaryLines.join('\n'),
-        event_type: 'routine_questionnaire_response',
-        routine_questionnaire: {
-          daysPerWeek: input.daysPerWeek,
-          sessionMinutes: input.sessionMinutes,
-          experience,
-          painAreas,
-          painDetails,
-          priorities,
-          equipment,
-          notes,
-          submittedAt,
-        } satisfies RoutineQuestionnaireData,
+        weight: 20,
+        notes: summaryLines.join('\n').slice(0, 5000),
       },
     },
   };

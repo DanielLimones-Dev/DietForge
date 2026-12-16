@@ -5,6 +5,7 @@ import { ClipboardCheck, Dumbbell, Send } from 'lucide-react';
 import type { Activity } from '@/lib/training-tracking';
 import {
   buildRoutineQuestionnaireCheckIn,
+  parseRoutineQuestionnaireNotes,
   ROUTINE_EQUIPMENT_OPTIONS,
   ROUTINE_PAIN_AREAS,
   ROUTINE_PRIORITIES,
@@ -203,7 +204,11 @@ export function PortalRoutineQuestionnaire({ onSave, onSaved }: PortalRoutineQue
 }
 
 export function CoachRoutineQuestionnaireSummary({ response }: { response: Activity }) {
-  const q = response.data?.routine_questionnaire as RoutineQuestionnaireData | undefined;
+  const q =
+    (response.data?.routine_questionnaire as RoutineQuestionnaireData | undefined) ??
+    (typeof response.data?.notes === 'string'
+      ? parseRoutineQuestionnaireNotes(response.data.notes, String(response.data?.date ?? ''))
+      : null);
   if (!q) return null;
 
   return (
