@@ -45,7 +45,7 @@ test('extractRoutineQuestionnaireState reads latest config and response', () => 
   assert.deepEqual(state.data?.painAreas, ['Hombro', 'Rodilla']);
   assert.deepEqual(state.data?.priorities, ['Espalda', 'Glúteo']);
   assert.equal((state.response?.data as Record<string, unknown>)?.mode, 'routine_only');
-  assert.equal((state.response?.data as Record<string, unknown>)?.weight, undefined);
+  assert.equal((state.response?.data as Record<string, unknown>)?.weight, 1);
 });
 
 test('buildRoutineQuestionnaireCheckIn validates daysPerWeek and sessionMinutes', () => {

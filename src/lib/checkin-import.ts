@@ -64,7 +64,8 @@ export function readPortalCheckIn(activity: Activity): PortalCheckInRecord | nul
   const mode: PortalCheckInMode = data.mode === 'routine_only' ? 'routine_only' : 'full';
   const date = typeof data.date === 'string' ? data.date.slice(0, 10) : '';
   if (!validTrainingDate(date)) return null;
-  const hasWeight = data.weight !== undefined && data.weight !== null && data.weight !== '';
+  const isSentinelWeight = mode === 'routine_only' && data.weight === 1;
+  const hasWeight = !isSentinelWeight && data.weight !== undefined && data.weight !== null && data.weight !== '';
   const weight = hasWeight ? numberInRange(data.weight, 20, 500) : undefined;
   if (mode !== 'routine_only' && (weight === undefined || weight === null)) return null;
   if (mode === 'routine_only' && hasWeight && weight === null) return null;

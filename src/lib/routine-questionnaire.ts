@@ -114,6 +114,7 @@ export function buildRoutineQuestionnaireCheckIn(
       kind: 'checkin',
       data: {
         mode: 'routine_only',
+        weight: 1,
         date: trainingDateValue(),
         notes: summaryLines.join('\n'),
         event_type: 'routine_questionnaire_response',
