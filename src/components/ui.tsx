@@ -1,4 +1,5 @@
 import { useState } from "react";
+export { Modal } from "./ui/modal";
 
 export function ConfirmDialog({ open, title, message, onConfirm, onCancel }: {
   open: boolean;

@@ -4,7 +4,7 @@ import { revealFocusedCascade } from "@/lib/page-cascade";
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, CheckCircle2, ChevronDown, ChevronUp, Copy, Dumbbell, Plus, Printer, Save, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, CheckCircle2, ChevronDown, ChevronUp, Copy, Dumbbell, Plus, Printer, Save, Search, Trash2 } from "lucide-react";
 import exerciseData from "@/data/training-exercises.json";
 import { mergedExerciseLibrary } from "@/lib/exercise-library";
 import { db } from "@/lib/db";
@@ -12,7 +12,7 @@ import { copyTrainingWeek, createTrainingDraft, exerciseFromLibrary, independent
 import { printTrainingProgram } from "@/lib/training-pdf";
 import type { ExerciseLibraryItem, TrainingExercise, TrainingGoal, TrainingProgram } from "@/types";
 import { useToast } from "./Toast";
-import { ConfirmDialog } from "./ui";
+import { ConfirmDialog, Modal } from "./ui";
 import { DeleteIconButton } from "./ui/delete-icon-button";
 import {TrainingRepRange} from "./TrainingRepRange";
 import {TrainingLiveFeedback} from "./TrainingLiveFeedback";
@@ -357,71 +357,50 @@ export function TrainingPlanner() {
       </button>
     )}
 
-    {draft && volumeModalOpen && (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="weekly-series-title"
-        onClick={() => setVolumeModalOpen(false)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") setVolumeModalOpen(false);
-        }}
+    {draft && (
+      <Modal
+        open={volumeModalOpen}
+        onClose={() => setVolumeModalOpen(false)}
+        eyebrow={`SEMANA ${week} · VOLUMEN PROGRAMADO`}
+        title="Distribución de series"
+        maxWidthClass="max-w-4xl"
+        titleId="weekly-series-title"
       >
-        <div
-          className="w-full max-w-4xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-emerald-500/25 bg-[#0e1513] p-4 shadow-2xl"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <section className="training-volume-overview training-volume-minimal" aria-labelledby="weekly-series-title">
-            <header>
-              <div>
-                <span>SEMANA {week} · VOLUMEN PROGRAMADO</span>
-                <h2 id="weekly-series-title">Distribución de series</h2>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="series-week-nav">
-                  <button type="button" aria-label="Semana anterior de volumen" disabled={week<=1} onClick={()=>{setWeek(week-1);setDayId(trainingDays(draft,week-1)[0]?.id??"");}}><ArrowLeft size={16}/></button>
-                  <span>Semana {week} / {draft.duration_weeks}</span>
-                  <button type="button" aria-label="Semana siguiente de volumen" disabled={week>=draft.duration_weeks} onClick={()=>{setWeek(week+1);setDayId(trainingDays(draft,week+1)[0]?.id??"");}}><ArrowRight size={16}/></button>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Cerrar distribución de series"
-                  onClick={() => setVolumeModalOpen(false)}
-                  className="inline-flex items-center justify-center rounded-lg border border-white/15 p-1.5 text-gray-300 hover:text-white"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </header>
-            <div className="series-summary"><div><span>Series directas / meta</span><strong>{weeklyDirectTotal} <small>/ {weeklyTargetTotal}</small></strong><span>{weeklyTargetTotal>0?`${weeklyProgress}%`:"Sin meta activa"}</span></div><div className="series-summary-meta"><span>{allWeeklySeries.reduce((sum,item)=>sum+item.indirect,0).toFixed(1)} indirectas</span><span>{allWeeklySeries.reduce((sum,item)=>sum+item.total,0).toFixed(1)} efectivas</span><span>{currentDays.length} días</span></div><progress aria-label={`Cumplimiento general semana ${week}`} max="100" value={weeklyProgress}/><p>Suma todos los días de esta semana. Cada semana conserva sus propias metas.</p></div>
-            <div className="series-groups">
-              {[
-                {name:"Torso",match:/(pectoral|pecho|espalda|dorsal|trapecio|hombro|deltoide)/},
-                {name:"Brazos y core",match:/(biceps|triceps|antebrazo|abdomen|abdominal|core|oblicuo)/},
-                {name:"Pierna",match:/(cuadriceps|isquio|femoral|gluteo|aductor|abductor|pantorrilla|gemelo|soleo|tibial|pierna)/},
-              ].map((group,index,groups)=>{
-                const items=allWeeklySeries.filter(item=>{const name=item.muscle.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();const matched=groups.findIndex(candidate=>candidate.match?.test(name));return matched===index;});
-                if(!items.length)return null;
-                return <section className="series-group" key={group.name}><header><h3>{group.name}</h3><span>{items.length} grupos</span></header>{items.map(item=>{
-                  const target=draft.weekly_volume_targets?.[String(week)]?.[item.muscle]??item.direct;
-                  const progress=target>0?Math.min(100,Math.round(item.direct/target*100)):0;
-                  const difference=item.direct-target;
-                  const muscleName=item.muscle.toLocaleLowerCase("es");
-                  const priority=draft.priorities.some(value=>muscleName.includes(value.toLocaleLowerCase("es"))||value.toLocaleLowerCase("es").includes(muscleName));
-                  const setTarget=(value:number)=>mutate(program=>{program.weekly_volume_targets??={};program.weekly_volume_targets[String(week)]??={};program.weekly_volume_targets[String(week)][item.muscle]=Math.min(100,Math.max(0,Number.isFinite(value)?value:0));});
-                  return <article className="series-row" key={item.muscle}>
-                    <div className="series-row-main"><strong>{item.muscle}{priority&&<small className="series-priority" title="Grupo prioritario"> · Prioridad</small>}</strong><div className="series-target"><span title="Series directas">{item.direct}</span><span aria-hidden="true">/</span><button type="button" aria-label={`Reducir meta de ${item.muscle}`} disabled={target<=0} onClick={()=>setTarget(target-1)}>−</button><input data-plain-number aria-label={`Meta de ${item.muscle} semana ${week}`} type="number" min="0" max="100" step="1" value={target} onChange={event=>setTarget(Number(event.target.value))}/><button type="button" aria-label={`Aumentar meta de ${item.muscle}`} disabled={target>=100} onClick={()=>setTarget(target+1)}>+</button><small>{target>0?`${progress}%`:"—"}</small></div></div>
-                    <progress className="series-progress" aria-label={`Progreso de ${item.muscle} semana ${week}`} max="100" value={progress}/>
-                    <details className="series-detail"><summary>Detalle <span>{target===0?"Sin meta activa":difference===0?"En meta":`${difference>0?"+":""}${difference} series`}</span></summary><dl><div><dt>Directas</dt><dd>{item.direct}</dd></div><div><dt>Indirectas</dt><dd>{item.indirect.toFixed(1)}</dd></div><div><dt>Efectivas</dt><dd>{item.total.toFixed(1)}</dd></div><div><dt>Frecuencia</dt><dd>{item.frequency} días</dd></div></dl></details>
-                  </article>;
-                })}</section>;
-              })}
+        <section className="training-volume-overview training-volume-minimal" aria-labelledby="weekly-series-title">
+          <header>
+            <div className="series-week-nav">
+              <button type="button" aria-label="Semana anterior de volumen" disabled={week<=1} onClick={()=>{setWeek(week-1);setDayId(trainingDays(draft,week-1)[0]?.id??"");}}><ArrowLeft size={16}/></button>
+              <span>Semana {week} / {draft.duration_weeks}</span>
+              <button type="button" aria-label="Semana siguiente de volumen" disabled={week>=draft.duration_weeks} onClick={()=>{setWeek(week+1);setDayId(trainingDays(draft,week+1)[0]?.id??"");}}><ArrowRight size={16}/></button>
             </div>
-            <p>Las indirectas se consultan en Detalle; la barra compara series directas con la meta semanal.</p>
-          </section>
-        </div>
-      </div>
+          </header>
+          <div className="series-summary"><div><span>Series directas / meta</span><strong>{weeklyDirectTotal} <small>/ {weeklyTargetTotal}</small></strong><span>{weeklyTargetTotal>0?`${weeklyProgress}%`:"Sin meta activa"}</span></div><div className="series-summary-meta"><span>{allWeeklySeries.reduce((sum,item)=>sum+item.indirect,0).toFixed(1)} indirectas</span><span>{allWeeklySeries.reduce((sum,item)=>sum+item.total,0).toFixed(1)} efectivas</span><span>{currentDays.length} días</span></div><progress aria-label={`Cumplimiento general semana ${week}`} max="100" value={weeklyProgress}/><p>Suma todos los días de esta semana. Cada semana conserva sus propias metas.</p></div>
+          <div className="series-groups">
+            {[
+              {name:"Torso",match:/(pectoral|pecho|espalda|dorsal|trapecio|hombro|deltoide)/},
+              {name:"Brazos y core",match:/(biceps|triceps|antebrazo|abdomen|abdominal|core|oblicuo)/},
+              {name:"Pierna",match:/(cuadriceps|isquio|femoral|gluteo|aductor|abductor|pantorrilla|gemelo|soleo|tibial|pierna)/},
+            ].map((group,index,groups)=>{
+              const items=allWeeklySeries.filter(item=>{const name=item.muscle.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();const matched=groups.findIndex(candidate=>candidate.match?.test(name));return matched===index;});
+              if(!items.length)return null;
+              return <section className="series-group" key={group.name}><header><h3>{group.name}</h3><span>{items.length} grupos</span></header>{items.map(item=>{
+                const target=draft.weekly_volume_targets?.[String(week)]?.[item.muscle]??item.direct;
+                const progress=target>0?Math.min(100,Math.round(item.direct/target*100)):0;
+                const difference=item.direct-target;
+                const muscleName=item.muscle.toLocaleLowerCase("es");
+                const priority=draft.priorities.some(value=>muscleName.includes(value.toLocaleLowerCase("es"))||value.toLocaleLowerCase("es").includes(muscleName));
+                const setTarget=(value:number)=>mutate(program=>{program.weekly_volume_targets??={};program.weekly_volume_targets[String(week)]??={};program.weekly_volume_targets[String(week)][item.muscle]=Math.min(100,Math.max(0,Number.isFinite(value)?value:0));});
+                return <article className="series-row" key={item.muscle}>
+                  <div className="series-row-main"><strong>{item.muscle}{priority&&<small className="series-priority" title="Grupo prioritario"> · Prioridad</small>}</strong><div className="series-target"><span title="Series directas">{item.direct}</span><span aria-hidden="true">/</span><button type="button" aria-label={`Reducir meta de ${item.muscle}`} disabled={target<=0} onClick={()=>setTarget(target-1)}>−</button><input data-plain-number aria-label={`Meta de ${item.muscle} semana ${week}`} type="number" min="0" max="100" step="1" value={target} onChange={event=>setTarget(Number(event.target.value))}/><button type="button" aria-label={`Aumentar meta de ${item.muscle}`} disabled={target>=100} onClick={()=>setTarget(target+1)}>+</button><small>{target>0?`${progress}%`:"—"}</small></div></div>
+                  <progress className="series-progress" aria-label={`Progreso de ${item.muscle} semana ${week}`} max="100" value={progress}/>
+                  <details className="series-detail"><summary>Detalle <span>{target===0?"Sin meta activa":difference===0?"En meta":`${difference>0?"+":""}${difference} series`}</span></summary><dl><div><dt>Directas</dt><dd>{item.direct}</dd></div><div><dt>Indirectas</dt><dd>{item.indirect.toFixed(1)}</dd></div><div><dt>Efectivas</dt><dd>{item.total.toFixed(1)}</dd></div><div><dt>Frecuencia</dt><dd>{item.frequency} días</dd></div></dl></details>
+                </article>;
+              })}</section>;
+            })}
+          </div>
+          <p>Las indirectas se consultan en Detalle; la barra compara series directas con la meta semanal.</p>
+        </section>
+      </Modal>
     )}
 
     <ConfirmDialog open={deleteOpen} title="Eliminar rutina" message="Se eliminará este bloque de entrenamiento. Los datos nutricionales del cliente no cambian." onCancel={() => setDeleteOpen(false)} onConfirm={removeProgram}/>

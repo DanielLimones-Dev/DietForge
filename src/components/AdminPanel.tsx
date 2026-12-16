@@ -12,6 +12,7 @@ import { extractRoutineOnlyCheckIn } from "@/lib/portal-checkin";
 import { extractRoutineQuestionnaireState } from "@/lib/routine-questionnaire";
 import { defaultPortalVisibility, extractPortalVisibility, type PortalModuleKey, type PortalVisibility } from "@/lib/portal-visibility";
 import { extractQuestionnaireState } from "./PortalOnboardingQuestionnaire";
+import { Modal } from "./ui";
 import { trainingDateValue } from "@/lib/training";
 import type { Activity } from "@/lib/training-tracking";
 import { useSubscription } from "@/contexts/SubscriptionContext";
@@ -859,154 +860,127 @@ export function AdminPanel() {
                     { key: "chat", label: "Chat", detail: isEnabled ? "Mensajes coach/cliente" : "Sin acceso" },
                   ];
                   return (
-                    <div
-                      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                      role="dialog"
-                      aria-modal="true"
-                      aria-labelledby="portal-visibility-modal-title"
-                      onClick={() => setExpandedPortalClientId(null)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") setExpandedPortalClientId(null);
-                      }}
+                    <Modal
+                      open
+                      onClose={() => setExpandedPortalClientId(null)}
+                      eyebrow="Visible en el portal"
+                      title={modalClient.name}
+                      subtitle={
+                        loadingPortalPreviewId === modalClient.id
+                          ? "Consultando configuración del portal…"
+                          : isEnabled
+                            ? "Haz clic en cada recuadro para activar o desactivar lo que el cliente verá en /portal."
+                            : "Portal desactivado: habilítalo para que pueda iniciar sesión."
+                      }
+                      titleId="portal-visibility-modal-title"
                     >
-                      <div
-                        className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-emerald-500/25 bg-[#0e1513] p-5 shadow-2xl grid gap-4"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                              Visible en el portal
-                            </p>
-                            <h3 id="portal-visibility-modal-title" className="text-lg font-bold text-white">
-                              {modalClient.name}
-                            </h3>
-                            <p className="text-xs text-gray-400">
-                              {loadingPortalPreviewId === modalClient.id
-                                ? "Consultando configuración del portal…"
-                                : isEnabled
-                                  ? "Activa o desactiva las secciones que el cliente verá en /portal."
-                                  : "Portal desactivado: habilítalo para que pueda iniciar sesión."}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            aria-label="Cerrar tarjeta del portal"
-                            onClick={() => setExpandedPortalClientId(null)}
-                            className="admin-manage-btn"
-                          >
-                            <X size={15} />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          {moduleItems.map((item) => {
-                            const active = visibility[item.key];
-                            return (
-                              <button
-                                key={item.key}
-                                type="button"
-                                disabled={busy || loadingPortalPreviewId === modalClient.id}
-                                onClick={() => void togglePortalModule(modalClient, item.key)}
-                                aria-pressed={active}
-                                className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                                  active
-                                    ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
-                                    : "border-white/10 bg-black/25 hover:bg-black/40"
-                                }`}
-                              >
-                                <div className="min-w-0">
-                                  <span className="block text-sm font-semibold text-white">{item.label}</span>
-                                  <small className="block text-xs text-gray-400 truncate">{item.detail}</small>
-                                </div>
-                                <span className={`admin-status-badge shrink-0 ${active ? "is-active" : "is-pending"}`}>
-                                  {active ? "Visible" : "Oculto"}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-white/10">
-                          <button
-                            type="button"
-                            disabled={busy || loadingPortalPreviewId === modalClient.id}
-                            onClick={() => void toggleRoutineOnlyForClient(modalClient, !routineOnly)}
-                            aria-pressed={routineOnly}
-                            className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                              routineOnly
-                                ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
-                                : "border-white/10 bg-black/20 hover:bg-black/35"
-                            }`}
-                          >
-                            <div>
-                              <span className="block text-xs font-semibold text-white">Check-in de solo rutina</span>
-                              <small className="block text-[11px] text-gray-400">
-                                {routineOnly ? "Activo (sin campos de dieta, con fotos)" : "Desactivado (check-in completo)"}
-                              </small>
-                            </div>
-                            <span className={`admin-status-badge shrink-0 ${routineOnly ? "is-active" : "is-pending"}`}>
-                              {routineOnly ? "Activo" : "Inactivo"}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={busy || loadingPortalPreviewId === modalClient.id}
-                            onClick={() => void toggleRoutineQuestionnaireForClient(modalClient, !routineQState.enabled)}
-                            aria-pressed={routineQState.enabled}
-                            className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                              routineQState.enabled
-                                ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
-                                : "border-white/10 bg-black/20 hover:bg-black/35"
-                            }`}
-                          >
-                            <div>
-                              <span className="block text-xs font-semibold text-white">Cuestionario de rutina</span>
-                              <small className="block text-[11px] text-gray-400">
-                                {routineQState.response ? "Completado" : routineQState.enabled ? "Activo en Entrenamiento" : "Desactivado"}
-                              </small>
-                            </div>
-                            <span className={`admin-status-badge shrink-0 ${routineQState.enabled ? "is-active" : "is-pending"}`}>
-                              {routineQState.enabled ? "Activo" : "Inactivo"}
-                            </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={busy || loadingPortalPreviewId === modalClient.id}
-                            onClick={() => void toggleQuestionnaireForClient(modalClient, !qState.enabled)}
-                            aria-pressed={qState.enabled}
-                            className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                              qState.enabled
-                                ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
-                                : "border-white/10 bg-black/20 hover:bg-black/35"
-                            }`}
-                          >
-                            <div>
-                              <span className="block text-xs font-semibold text-white">Cuestionario inicial</span>
-                              <small className="block text-[11px] text-gray-400">
-                                {qState.response ? "Completado" : qState.enabled ? "Activo al entrar" : "Desactivado"}
-                              </small>
-                            </div>
-                            <span className={`admin-status-badge shrink-0 ${qState.enabled ? "is-active" : "is-pending"}`}>
-                              {qState.enabled ? "Activo" : "Inactivo"}
-                            </span>
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
-                          <Link href={`/clients/${modalClient.id}/care`} className="admin-manage-btn">
-                            <ExternalLink size={13} />
-                            Abrir Seguimiento
-                          </Link>
-                          <Link href={`/clients/${modalClient.id}`} className="admin-manage-btn">
-                            <ExternalLink size={13} />
-                            Expediente
-                          </Link>
-                        </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {moduleItems.map((item) => {
+                          const active = visibility[item.key];
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              disabled={busy || loadingPortalPreviewId === modalClient.id}
+                              onClick={() => void togglePortalModule(modalClient, item.key)}
+                              aria-pressed={active}
+                              className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                                active
+                                  ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
+                                  : "border-[var(--clinical-line)] bg-[var(--clinical-soft)] hover:opacity-90"
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <span className="block text-sm font-semibold text-[var(--clinical-text)]">{item.label}</span>
+                                <small className="block text-xs text-[var(--clinical-muted)] truncate">{item.detail}</small>
+                              </div>
+                              <span className={`admin-status-badge shrink-0 ${active ? "is-active" : "is-pending"}`}>
+                                {active ? "Visible" : "Oculto"}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
-                    </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-[var(--clinical-line)]">
+                        <button
+                          type="button"
+                          disabled={busy || loadingPortalPreviewId === modalClient.id}
+                          onClick={() => void toggleRoutineOnlyForClient(modalClient, !routineOnly)}
+                          aria-pressed={routineOnly}
+                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                            routineOnly
+                              ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
+                              : "border-[var(--clinical-line)] bg-[var(--clinical-soft)] hover:opacity-90"
+                          }`}
+                        >
+                          <div>
+                            <span className="block text-xs font-semibold text-[var(--clinical-text)]">Check-in de solo rutina</span>
+                            <small className="block text-[11px] text-[var(--clinical-muted)]">
+                              {routineOnly ? "Activo (sin campos de dieta, con fotos)" : "Desactivado (check-in completo)"}
+                            </small>
+                          </div>
+                          <span className={`admin-status-badge shrink-0 ${routineOnly ? "is-active" : "is-pending"}`}>
+                            {routineOnly ? "Activo" : "Inactivo"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy || loadingPortalPreviewId === modalClient.id}
+                          onClick={() => void toggleRoutineQuestionnaireForClient(modalClient, !routineQState.enabled)}
+                          aria-pressed={routineQState.enabled}
+                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                            routineQState.enabled
+                              ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
+                              : "border-[var(--clinical-line)] bg-[var(--clinical-soft)] hover:opacity-90"
+                          }`}
+                        >
+                          <div>
+                            <span className="block text-xs font-semibold text-[var(--clinical-text)]">Cuestionario de rutina</span>
+                            <small className="block text-[11px] text-[var(--clinical-muted)]">
+                              {routineQState.response ? "Completado" : routineQState.enabled ? "Activo en Entrenamiento" : "Desactivado"}
+                            </small>
+                          </div>
+                          <span className={`admin-status-badge shrink-0 ${routineQState.enabled ? "is-active" : "is-pending"}`}>
+                            {routineQState.enabled ? "Activo" : "Inactivo"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy || loadingPortalPreviewId === modalClient.id}
+                          onClick={() => void toggleQuestionnaireForClient(modalClient, !qState.enabled)}
+                          aria-pressed={qState.enabled}
+                          className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                            qState.enabled
+                              ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
+                              : "border-[var(--clinical-line)] bg-[var(--clinical-soft)] hover:opacity-90"
+                          }`}
+                        >
+                          <div>
+                            <span className="block text-xs font-semibold text-[var(--clinical-text)]">Cuestionario inicial</span>
+                            <small className="block text-[11px] text-[var(--clinical-muted)]">
+                              {qState.response ? "Completado" : qState.enabled ? "Activo al entrar" : "Desactivado"}
+                            </small>
+                          </div>
+                          <span className={`admin-status-badge shrink-0 ${qState.enabled ? "is-active" : "is-pending"}`}>
+                            {qState.enabled ? "Activo" : "Inactivo"}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
+                        <Link href={`/clients/${modalClient.id}/care`} className="admin-manage-btn">
+                          <ExternalLink size={13} />
+                          Abrir Seguimiento
+                        </Link>
+                        <Link href={`/clients/${modalClient.id}`} className="admin-manage-btn">
+                          <ExternalLink size={13} />
+                          Expediente
+                        </Link>
+                      </div>
+                    </Modal>
                   );
                 })()}
                 {!list.length && (
