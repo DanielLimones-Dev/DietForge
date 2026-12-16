@@ -2,7 +2,7 @@
 
 import { revealFocusedCascade } from "@/lib/page-cascade";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, CheckCircle2, ChevronDown, ChevronUp, Copy, Dumbbell, Plus, Printer, Save, Search, Trash2 } from "lucide-react";
 import exerciseData from "@/data/training-exercises.json";
@@ -58,6 +58,13 @@ export function TrainingPlanner() {
   const [addedExerciseCount, setAddedExerciseCount] = useState(0);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [volumeModalOpen, setVolumeModalOpen] = useState(false);
+  const [createExerciseOpen, setCreateExerciseOpen] = useState(false);
+  const [customExerciseRevision, setCustomExerciseRevision] = useState(0);
+  const [newExerciseName, setNewExerciseName] = useState("");
+  const [newExerciseMuscle, setNewExerciseMuscle] = useState("Espalda");
+  const [newExerciseVideo, setNewExerciseVideo] = useState("");
+  const [newExerciseNotes, setNewExerciseNotes] = useState("");
+  const [newExerciseError, setNewExerciseError] = useState("");
   const [routineQuestionnaire, setRoutineQuestionnaire] = useState<Activity | null>(null);
 
   useEffect(() => {
@@ -108,7 +115,10 @@ export function TrainingPlanner() {
   };
 
   const currentDays = draft ? trainingDays(draft,week) : [];
-  const library = useMemo<ExerciseLibraryItem[]>(() => mergedExerciseLibrary(db.getExercises(), baseLibrary), []);
+  const library = useMemo<ExerciseLibraryItem[]>(() => {
+    void customExerciseRevision;
+    return mergedExerciseLibrary(db.getExercises(), baseLibrary);
+  }, [customExerciseRevision]);
   const selectedDay = currentDays.find(day => day.id === dayId) ?? currentDays[0];
   const weeklySeries = useMemo(() => draft ? detailedVolume(draft, week) : [], [draft, week]);
   const issues = useMemo(() => draft ? trainingProgramIssues(draft, week) : [], [draft, week]);
@@ -158,8 +168,42 @@ export function TrainingPlanner() {
     else { setAddedExerciseCount(value => value + 1); toast(`${item.name} agregado. Puedes elegir otro.`); }
   };
   const openExerciseDatabase = () => {
-    if (dirty && !window.confirm("Guarda primero la rutina si quieres conservar estos cambios. ¿Abrir la base de ejercicios ahora?")) return;
-    setLibraryOpen(false); setReplacing(null); router.push("/exercises");
+    setNewExerciseName(search.trim());
+    setNewExerciseMuscle(muscle !== "Todos" ? muscle : (muscleGroups.find(g => g !== "Todos") ?? "Espalda"));
+    setNewExerciseVideo("");
+    setNewExerciseNotes("");
+    setNewExerciseError("");
+    setCreateExerciseOpen(true);
+  };
+  const createCustomExercise = (event: FormEvent) => {
+    event.preventDefault();
+    const cleanName = newExerciseName.trim();
+    const cleanMuscle = newExerciseMuscle.trim();
+    const cleanVideo = newExerciseVideo.trim();
+    const cleanNotes = newExerciseNotes.trim();
+    if (!cleanName) {
+      setNewExerciseError("Escribe el nombre del ejercicio.");
+      return;
+    }
+    if (!cleanMuscle) {
+      setNewExerciseError("Selecciona o escribe el músculo principal.");
+      return;
+    }
+    const saved = db.saveExercise({
+      name: cleanName,
+      muscle_group: cleanMuscle,
+      ...(cleanVideo ? { video_url: cleanVideo } : {}),
+      ...(cleanNotes ? { notes: cleanNotes } : {}),
+    });
+    setCustomExerciseRevision(value => value + 1);
+    addExercise({
+      id: `coach-${saved.id}`,
+      name: saved.name,
+      muscle_group: saved.muscle_group,
+      video_url: saved.video_url,
+      notes: saved.notes,
+    });
+    setCreateExerciseOpen(false);
   };
   const updateExercise = (exerciseId: string, change: (exercise: TrainingExercise) => void) => mutate(program => {
     const exercise = trainingDays(program,week).find(day => day.id === selectedDay?.id)?.exercises.find(item => item.id === exerciseId); if (exercise) change(exercise);
@@ -402,6 +446,83 @@ export function TrainingPlanner() {
         </section>
       </Modal>
     )}
+
+    <Modal
+      open={createExerciseOpen}
+      onClose={() => setCreateExerciseOpen(false)}
+      eyebrow="MI BIBLIOTECA DE EJERCICIOS"
+      title="Crear y agregar ejercicio"
+      subtitle="Se guarda en tu base de ejercicios y se agrega directo al día actual sin salir de la rutina."
+      maxWidthClass="max-w-lg"
+      titleId="create-exercise-modal-title"
+    >
+      <form onSubmit={createCustomExercise} className="grid gap-3">
+        <label className="grid gap-1 text-xs font-semibold text-[var(--clinical-muted)]">
+          Nombre del ejercicio *
+          <input
+            required
+            autoFocus
+            value={newExerciseName}
+            onChange={(event) => setNewExerciseName(event.target.value)}
+            placeholder="Ej. Remo en máquina unilateral"
+            className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] px-3 py-2 text-sm text-[var(--clinical-text)] outline-none"
+          />
+        </label>
+        <label className="grid gap-1 text-xs font-semibold text-[var(--clinical-muted)]">
+          Músculo principal *
+          <select
+            value={newExerciseMuscle}
+            onChange={(event) => setNewExerciseMuscle(event.target.value)}
+            className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] px-3 py-2 text-sm text-[var(--clinical-text)] outline-none"
+          >
+            {muscleGroups.filter(group => group !== "Todos").map(group => (
+              <option key={group} value={group}>{group}</option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-xs font-semibold text-[var(--clinical-muted)]">
+          Video de YouTube (opcional)
+          <input
+            type="url"
+            value={newExerciseVideo}
+            onChange={(event) => setNewExerciseVideo(event.target.value)}
+            placeholder="https://youtube.com/watch?v=..."
+            className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] px-3 py-2 text-sm text-[var(--clinical-text)] outline-none"
+          />
+        </label>
+        <label className="grid gap-1 text-xs font-semibold text-[var(--clinical-muted)]">
+          Indicaciones / técnica (opcional)
+          <textarea
+            rows={2}
+            value={newExerciseNotes}
+            onChange={(event) => setNewExerciseNotes(event.target.value)}
+            placeholder="Ej. Pausa de 1 segundo en contracción máxima."
+            className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] px-3 py-2 text-sm text-[var(--clinical-text)] outline-none"
+          />
+        </label>
+        {newExerciseError && (
+          <p role="alert" className="text-xs font-semibold text-red-400">
+            {newExerciseError}
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setCreateExerciseOpen(false)}
+            className="admin-manage-btn"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#07845c] px-4 py-2 text-xs font-bold text-white hover:bg-[#06714e]"
+          >
+            <Plus size={14} />
+            Guardar y agregar al día
+          </button>
+        </div>
+      </form>
+    </Modal>
 
     <ConfirmDialog open={deleteOpen} title="Eliminar rutina" message="Se eliminará este bloque de entrenamiento. Los datos nutricionales del cliente no cambian." onCancel={() => setDeleteOpen(false)} onConfirm={removeProgram}/>
   </div>;
