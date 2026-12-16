@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ShieldCheck, Users, Clock, Plus, RefreshCw, Search, Trash2,
-  AlertTriangle, CheckCircle2, PauseCircle, X, SlidersHorizontal, History as HistoryIcon, ExternalLink, Copy, Eye
+  AlertTriangle, CheckCircle2, PauseCircle, X, SlidersHorizontal, History as HistoryIcon, ExternalLink, Copy
 } from "lucide-react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -768,9 +768,13 @@ export function AdminPanel() {
                         const membership = membershipMap.get(c.id);
                         const isEnabled = Boolean(membership?.enabled);
                         const currentEmail = clientEmailDrafts[c.id] ?? membership?.email ?? c.email ?? "";
-                        const isExpanded = expandedPortalClientId === c.id;
                         return (
-                          <tr key={c.id} className="admin-coach-row">
+                          <tr
+                            key={c.id}
+                            className="admin-coach-row cursor-pointer"
+                            title={`Configurar lo que ${c.name} ve en el portal`}
+                            onClick={() => void loadPortalPreview(c.id)}
+                          >
                             <td>
                               <div className="admin-account-cell">
                                 <span className="admin-avatar" aria-hidden="true">
@@ -792,6 +796,7 @@ export function AdminPanel() {
                                 type="email"
                                 aria-label={`Correo de portal para ${c.name}`}
                                 value={currentEmail}
+                                onClick={(e) => e.stopPropagation()}
                                 onChange={(e) =>
                                   setClientEmailDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))
                                 }
@@ -809,21 +814,19 @@ export function AdminPanel() {
                                 <button
                                   type="button"
                                   disabled={busy || !currentEmail.trim()}
-                                  onClick={() => void togglePortalAccess(c, !isEnabled)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void togglePortalAccess(c, !isEnabled);
+                                  }}
                                   className="admin-manage-btn"
                                 >
                                   {isEnabled ? "Revocar" : "Habilitar portal"}
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void loadPortalPreview(c.id)}
+                                <Link
+                                  href={`/clients/${c.id}/care`}
+                                  onClick={(e) => e.stopPropagation()}
                                   className="admin-manage-btn"
-                                  aria-expanded={isExpanded}
                                 >
-                                  <Eye size={13} />
-                                  Ver portal
-                                </button>
-                                <Link href={`/clients/${c.id}/care`} className="admin-manage-btn">
                                   <ExternalLink size={13} />
                                   Seguimiento
                                 </Link>
