@@ -858,61 +858,74 @@ export function AdminPanel() {
                           {moduleItems.map((item) => {
                             const active = visibility[item.key];
                             return (
-                              <div
+                              <button
                                 key={item.key}
-                                className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/25 p-3"
+                                type="button"
+                                disabled={busy || loadingPortalPreviewId === modalClient.id}
+                                onClick={() => void togglePortalModule(modalClient, item.key)}
+                                aria-pressed={active}
+                                className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                                  active
+                                    ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
+                                    : "border-white/10 bg-black/25 hover:bg-black/40"
+                                }`}
                               >
                                 <div className="min-w-0">
                                   <span className="block text-sm font-semibold text-white">{item.label}</span>
                                   <small className="block text-xs text-gray-400 truncate">{item.detail}</small>
                                 </div>
-                                <button
-                                  type="button"
-                                  disabled={busy || loadingPortalPreviewId === modalClient.id}
-                                  onClick={() => void togglePortalModule(modalClient, item.key)}
-                                  className={`admin-status-badge cursor-pointer ${active ? "is-active" : "is-pending"}`}
-                                >
+                                <span className={`admin-status-badge shrink-0 ${active ? "is-active" : "is-pending"}`}>
                                   {active ? "Visible" : "Oculto"}
-                                </button>
-                              </div>
+                                </span>
+                              </button>
                             );
                           })}
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-white/10">
-                          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 p-3">
+                          <button
+                            type="button"
+                            disabled={busy || loadingPortalPreviewId === modalClient.id}
+                            onClick={() => void toggleRoutineOnlyForClient(modalClient, !routineOnly)}
+                            aria-pressed={routineOnly}
+                            className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                              routineOnly
+                                ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
+                                : "border-white/10 bg-black/20 hover:bg-black/35"
+                            }`}
+                          >
                             <div>
                               <span className="block text-xs font-semibold text-white">Check-in de solo rutina</span>
                               <small className="block text-[11px] text-gray-400">
                                 {routineOnly ? "Activo (sin campos de dieta, con fotos)" : "Desactivado (check-in completo)"}
                               </small>
                             </div>
-                            <button
-                              type="button"
-                              disabled={busy || loadingPortalPreviewId === modalClient.id}
-                              onClick={() => void toggleRoutineOnlyForClient(modalClient, !routineOnly)}
-                              className={`admin-status-badge cursor-pointer ${routineOnly ? "is-active" : "is-pending"}`}
-                            >
+                            <span className={`admin-status-badge shrink-0 ${routineOnly ? "is-active" : "is-pending"}`}>
                               {routineOnly ? "Activo" : "Inactivo"}
-                            </button>
-                          </div>
+                            </span>
+                          </button>
 
-                          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 p-3">
+                          <button
+                            type="button"
+                            disabled={busy || loadingPortalPreviewId === modalClient.id}
+                            onClick={() => void toggleQuestionnaireForClient(modalClient, !qState.enabled)}
+                            aria-pressed={qState.enabled}
+                            className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                              qState.enabled
+                                ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
+                                : "border-white/10 bg-black/20 hover:bg-black/35"
+                            }`}
+                          >
                             <div>
                               <span className="block text-xs font-semibold text-white">Cuestionario inicial</span>
                               <small className="block text-[11px] text-gray-400">
                                 {qState.response ? "Completado" : qState.enabled ? "Activo al entrar" : "Desactivado"}
                               </small>
                             </div>
-                            <button
-                              type="button"
-                              disabled={busy || loadingPortalPreviewId === modalClient.id}
-                              onClick={() => void toggleQuestionnaireForClient(modalClient, !qState.enabled)}
-                              className={`admin-status-badge cursor-pointer ${qState.enabled ? "is-active" : "is-pending"}`}
-                            >
+                            <span className={`admin-status-badge shrink-0 ${qState.enabled ? "is-active" : "is-pending"}`}>
                               {qState.enabled ? "Activo" : "Inactivo"}
-                            </button>
-                          </div>
+                            </span>
+                          </button>
                         </div>
 
                         <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
