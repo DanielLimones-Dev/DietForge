@@ -344,6 +344,74 @@ export function TrainingPlanner() {
         </main>
 
         <aside className="training-analysis">
+          <div className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] p-3.5 grid gap-2.5" aria-label={`Series de la semana ${week}`}>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[var(--clinical-primary)]">
+                  SEMANA {week} · SERIES
+                </span>
+                <strong className="text-sm font-bold text-[var(--clinical-text)]">
+                  {weeklyDirectTotal} / {weeklyTargetTotal} directas
+                </strong>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVolumeModalOpen(true)}
+                className="admin-manage-btn"
+              >
+                <BarChart3 size={13} />
+                Metas
+              </button>
+            </div>
+            {(() => {
+              const activeMuscles = allWeeklySeries.filter((item) => {
+                const customTarget = draft.weekly_volume_targets?.[String(week)]?.[item.muscle];
+                return item.direct > 0 || (typeof customTarget === "number" && customTarget > 0);
+              });
+              if (!activeMuscles.length) {
+                return (
+                  <p className="text-xs text-[var(--clinical-muted)]">
+                    Agrega ejercicios o define metas para ver cómo se llenan las series semanales.
+                  </p>
+                );
+              }
+              return (
+                <div className="grid gap-2 max-h-60 overflow-y-auto pr-1">
+                  {activeMuscles.map((item) => {
+                    const target = draft.weekly_volume_targets?.[String(week)]?.[item.muscle] ?? item.direct;
+                    const pct = target > 0 ? Math.min(100, Math.round((item.direct / target) * 100)) : 0;
+                    const muscleName = item.muscle.toLocaleLowerCase("es");
+                    const isPriority = draft.priorities.some(
+                      (value) =>
+                        muscleName.includes(value.toLocaleLowerCase("es")) ||
+                        value.toLocaleLowerCase("es").includes(muscleName)
+                    );
+                    return (
+                      <div key={item.muscle} className="grid gap-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-[var(--clinical-text)] truncate">
+                            {item.muscle}
+                            {isPriority && (
+                              <small className="ml-1 text-[10px] font-bold text-[var(--clinical-primary)]">· Prioridad</small>
+                            )}
+                          </span>
+                          <strong className="text-[11px] tabular-nums text-[var(--clinical-muted)] shrink-0">
+                            {item.direct} / {target}
+                          </strong>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/25">
+                          <div
+                            className="h-full rounded-full bg-[#07845c] transition-all duration-200"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
           <TrainingLiveFeedback key={`${clientId}-${draft.id}`} clientId={clientId} programId={draft.id} week={week}/>
           <div className="training-analysis-head"><span>SEMANA {week}</span><h2>Feedback y revisión</h2><p>Control del bloque junto a los ejercicios de la semana.</p></div>
           <div className={`training-quality ${issues.length ? "warning" : "ok"}`}>{issues.length ? <AlertTriangle size={17}/> : <CheckCircle2 size={17}/>}<div><strong>{issues.length ? `${issues.length} puntos por revisar` : "Semana consistente"}</strong>{issues.map(issue => <p key={issue}>{issue}</p>)}{!issues.length && <p>Rangos y estructura listos para revisión del coach.</p>}</div></div>
