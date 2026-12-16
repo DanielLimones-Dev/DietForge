@@ -568,7 +568,8 @@ input[type="number"][data-plain-number]{padding-right:2px!important;background-i
 .training-library-layer{overflow:hidden;overscroll-behavior:none;touch-action:none}
 .training-library-backdrop{cursor:default}
 .training-library{grid-template-rows:auto auto auto auto minmax(0,1fr) auto;overflow:hidden;overscroll-behavior:contain;touch-action:auto}
-.training-library-filters{overscroll-behavior-x:contain}
+.training-library-filters{overscroll-behavior-x:contain;scrollbar-width:none;-ms-overflow-style:none}
+.training-library-filters::-webkit-scrollbar{display:none}
 .training-library-results{overscroll-behavior-y:contain}
 .training-library-custom{margin:0 16px 7px;padding:9px 11px;border:1px solid var(--clinical-line);border-radius:10px;background:var(--clinical-surface)}
 .training-library-custom summary{display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--clinical-primary);font-size:9px;font-weight:800;list-style:none}.training-library-custom summary::-webkit-details-marker{display:none}
