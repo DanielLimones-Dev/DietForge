@@ -133,6 +133,81 @@ export function copyTrainingWeek(program: TrainingProgram, fromWeek: number, toW
   return next;
 }
 
+export function copyTrainingWeekToTargets(program: TrainingProgram, fromWeek: number, toWeeks: number[]): TrainingProgram {
+  let next = program;
+  const targets = [...new Set(toWeeks)].filter((w) => w >= 1 && w <= program.duration_weeks && w !== fromWeek);
+  for (const toWeek of targets) {
+    next = copyTrainingWeek(next, fromWeek, toWeek);
+    const sourceTargets = next.weekly_volume_targets?.[String(fromWeek)];
+    if (sourceTargets) {
+      next = {
+        ...next,
+        weekly_volume_targets: {
+          ...(next.weekly_volume_targets ?? {}),
+          [String(toWeek)]: structuredClone(sourceTargets),
+        },
+      };
+    }
+  }
+  return next;
+}
+
+export function copyTrainingDay(
+  program: TrainingProgram,
+  options: {
+    fromWeek: number;
+    fromDayId: string;
+    toWeek: number;
+    toDayIds: string[];
+    createNewDay?: boolean;
+    mode: "replace" | "append";
+  }
+): TrainingProgram {
+  const { fromWeek, fromDayId, toWeek, toDayIds, createNewDay = false, mode } = options;
+  if (fromWeek < 1 || toWeek < 1 || fromWeek > program.duration_weeks || toWeek > program.duration_weeks) return program;
+  const next = independentTrainingProgram(program);
+  const sourceDay = trainingDays(next, fromWeek).find((d) => d.id === fromDayId);
+  if (!sourceDay) return program;
+
+  const cloneExercises = () =>
+    sourceDay.exercises.map((exercise) => {
+      const cloned = structuredClone(exercise);
+      cloned.id = `ex-${crypto.randomUUID()}`;
+      const sourcePrescription = exercise.prescriptions.find((p) => p.week === fromWeek);
+      if (sourcePrescription) {
+        cloned.prescriptions = cloned.prescriptions.map((p) =>
+          p.week === toWeek ? blankPrescription(toWeek, sourcePrescription) : p
+        );
+      }
+      return cloned;
+    });
+
+  const targetDays = trainingDays(next, toWeek);
+  for (const targetId of toDayIds) {
+    if (toWeek === fromWeek && targetId === fromDayId) continue;
+    const targetDay = targetDays.find((d) => d.id === targetId);
+    if (!targetDay) continue;
+    const cloned = cloneExercises();
+    targetDay.exercises = mode === "replace" ? cloned : [...targetDay.exercises, ...cloned];
+    if (mode === "replace" && !targetDay.notes?.trim() && sourceDay.notes?.trim()) {
+      targetDay.notes = sourceDay.notes;
+    }
+  }
+
+  if (createNewDay && targetDays.length < 7) {
+    targetDays.push({
+      id: `day-${crypto.randomUUID()}`,
+      day_number: targetDays.length + 1,
+      name: sourceDay.name,
+      notes: sourceDay.notes ?? "",
+      exercises: cloneExercises(),
+    });
+  }
+
+  replaceTrainingDays(next, toWeek, targetDays);
+  return next;
+}
+
 export interface MuscleVolume {
   muscle_group: string;
   sets: number;

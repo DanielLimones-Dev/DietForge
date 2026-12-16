@@ -8,7 +8,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, BarChart3, CheckCircle2, ChevronD
 import exerciseData from "@/data/training-exercises.json";
 import { mergedExerciseLibrary } from "@/lib/exercise-library";
 import { db } from "@/lib/db";
-import { copyTrainingWeek, createTrainingDraft, exerciseFromLibrary, independentTrainingProgram, replaceTrainingDays, resizeProgramWeeks, normalizeTrainingWeeks, trainingDays, trainingSaveErrors, trainingProgramIssues } from "@/lib/training";
+import { copyTrainingDay, copyTrainingWeek, copyTrainingWeekToTargets, createTrainingDraft, exerciseFromLibrary, independentTrainingProgram, replaceTrainingDays, resizeProgramWeeks, normalizeTrainingWeeks, trainingDays, trainingSaveErrors, trainingProgramIssues } from "@/lib/training";
 import { printTrainingProgram } from "@/lib/training-pdf";
 import type { ExerciseLibraryItem, TrainingExercise, TrainingGoal, TrainingProgram } from "@/types";
 import { useToast } from "./Toast";
@@ -18,7 +18,7 @@ import {TrainingRepRange} from "./TrainingRepRange";
 import {TrainingLiveFeedback} from "./TrainingLiveFeedback";
 import {TrainingVideoEditor} from './TrainingMedia';
 import {exerciseVideo} from '@/lib/training-media';
-import {detailedVolume, type Activity} from '@/lib/training-tracking';
+import {detailedVolume, duplicateTraining, type Activity} from '@/lib/training-tracking';
 import {supabase} from '@/lib/supabase';
 import {readPortal} from '@/lib/client-portal';
 import {extractRoutineQuestionnaireState} from '@/lib/routine-questionnaire';
@@ -58,6 +58,16 @@ export function TrainingPlanner() {
   const [addedExerciseCount, setAddedExerciseCount] = useState(0);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [volumeModalOpen, setVolumeModalOpen] = useState(false);
+  const [copyDayModalOpen, setCopyDayModalOpen] = useState(false);
+  const [copyDayTargetWeek, setCopyDayTargetWeek] = useState(1);
+  const [copyDayTargetIds, setCopyDayTargetIds] = useState<string[]>([]);
+  const [copyDayCreateNew, setCopyDayCreateNew] = useState(false);
+  const [copyDayMode, setCopyDayMode] = useState<"replace" | "append">("replace");
+  const [copyWeekModalOpen, setCopyWeekModalOpen] = useState(false);
+  const [copyWeekTargets, setCopyWeekTargets] = useState<number[]>([]);
+  const [copyBlockModalOpen, setCopyBlockModalOpen] = useState(false);
+  const [copyBlockClientId, setCopyBlockClientId] = useState(clientId);
+  const [copyBlockName, setCopyBlockName] = useState("");
   const [createExerciseOpen, setCreateExerciseOpen] = useState(false);
   const [customExerciseRevision, setCustomExerciseRevision] = useState(0);
   const [newExerciseName, setNewExerciseName] = useState("");
@@ -250,6 +260,16 @@ export function TrainingPlanner() {
       <div className="training-hero-actions">
         <button type="button" onClick={startNew}><Plus size={15}/>Nueva rutina</button>
         {draft && <>
+          <button
+            type="button"
+            onClick={() => {
+              setCopyBlockClientId(clientId);
+              setCopyBlockName(`${draft.name} (copia)`);
+              setCopyBlockModalOpen(true);
+            }}
+          >
+            <Copy size={15}/>Copiar bloque
+          </button>
           <button type="button" onClick={() => { try { printTrainingProgram(draft, client); } catch (error) { toast(error instanceof Error ? error.message : "No se pudo imprimir.", "error"); } }}><Printer size={15}/>PDF</button>
           <button type="button" className="primary" onClick={save}><Save size={15}/>{dirty ? "Guardar cambios" : "Guardado"}</button>
         </>}
@@ -289,7 +309,7 @@ export function TrainingPlanner() {
 
       <div className="training-workspace" data-cascade="3">
         <main className="training-builder">
-          <div className="training-switcher"><div className="training-week-tabs" aria-label="Semana">{Array.from({ length: draft.duration_weeks }, (_, index) => index + 1).map(value => <button type="button" key={value} className={week === value ? "active" : ""} onClick={() => {setWeek(value);setDayId(trainingDays(draft,value)[0]?.id??"");}}>Semana {value}<small>{trainingDays(draft,value).length} días</small></button>)}</div>{week > 1 && <button type="button" className="copy-week" onClick={() => { const next=copyTrainingWeek(draft, week - 1, week);setDraft(next);setDayId(trainingDays(next,week)[0]?.id??"");setDirty(true);toast(`Semana ${week - 1} copiada completa a semana ${week}.`); }}><Copy size={14}/>Copiar anterior</button>}</div>
+          <div className="training-switcher"><div className="training-week-tabs" aria-label="Semana">{Array.from({ length: draft.duration_weeks }, (_, index) => index + 1).map(value => <button type="button" key={value} className={week === value ? "active" : ""} onClick={() => {setWeek(value);setDayId(trainingDays(draft,value)[0]?.id??"");}}>Semana {value}<small>{trainingDays(draft,value).length} días</small></button>)}</div><div className="flex items-center gap-2 flex-wrap">{draft.duration_weeks > 1 && <button type="button" className="copy-week" onClick={() => { setCopyWeekTargets(Array.from({ length: draft.duration_weeks }, (_, i) => i + 1).filter(w => w > week)); setCopyWeekModalOpen(true); }}><Copy size={14}/>Copiar semana</button>}{week > 1 && <button type="button" className="copy-week" onClick={() => { const next=copyTrainingWeek(draft, week - 1, week);setDraft(next);setDayId(trainingDays(next,week)[0]?.id??"");setDirty(true);toast(`Semana ${week - 1} copiada completa a semana ${week}.`); }}><Copy size={14}/>Copiar anterior</button>}</div></div>
           <div className="training-day-tabs" aria-label={`Días de entrenamiento de semana ${week}`}>{currentDays.map(day => <button type="button" key={day.id} className={selectedDay?.id === day.id ? "active" : ""} onClick={() => setDayId(day.id)}><span>{String(day.day_number).padStart(2, "0")}</span>{day.name}<small>{day.exercises.length} ejercicios</small></button>)}<button type="button" className="add-day" onClick={addDay} disabled={currentDays.length >= 7}><Plus size={16}/>Día</button></div>
 
           {selectedDay && <section className="training-day-editor">
@@ -308,7 +328,7 @@ export function TrainingPlanner() {
                 <input aria-label="Nombre del día" className="!text-lg !font-extrabold tracking-tight text-[var(--clinical-text)]" placeholder="Ej. Upper, Lower, Push, Pull, Descanso" value={selectedDay.name} onChange={event => mutate(program => { const day = trainingDays(program,week).find(item => item.id === selectedDay.id); if (day) { day.name = event.target.value; syncSplitFromDays(program, week); } })}/>
                 <input aria-label="Notas del día" className="!text-xs text-[var(--clinical-muted)]" value={selectedDay.notes ?? ""} placeholder="Enfoque, calentamiento o indicaciones del día" onChange={event => mutate(program => { const day = trainingDays(program,week).find(item => item.id === selectedDay.id); if (day) day.notes = event.target.value; })}/>
               </div>
-              <div><button type="button" onClick={() => { setReplacing(null); setAddedExerciseCount(0); setLibraryOpen(true); }}><Plus size={15}/>Agregar ejercicio</button><button type="button" className="danger" onClick={removeDay} disabled={currentDays.length <= 1}><Trash2 size={15}/>Eliminar día</button></div>
+              <div className="flex items-center gap-2 flex-wrap"><button type="button" onClick={() => { setReplacing(null); setAddedExerciseCount(0); setLibraryOpen(true); }}><Plus size={15}/>Agregar ejercicio</button><button type="button" onClick={() => { setCopyDayTargetWeek(week); setCopyDayTargetIds([]); setCopyDayCreateNew(false); setCopyDayMode("replace"); setCopyDayModalOpen(true); }}><Copy size={15}/>Copiar día</button><button type="button" className="danger" onClick={removeDay} disabled={currentDays.length <= 1}><Trash2 size={15}/>Eliminar día</button></div>
             </div>
             {selectedDay.exercises.length === 0 ? <div className="training-day-empty"><Dumbbell size={25}/><p>Agrega ejercicios desde tu biblioteca.</p><button type="button" onClick={() => { setReplacing(null); setAddedExerciseCount(0); setLibraryOpen(true); }}><Plus size={15}/>Elegir ejercicio</button></div> : <><div className="training-exercise-columns" aria-hidden="true"><span>#</span><span>Ejercicio</span><span>Carga · Series · Reps · Intensidad</span><span/></div><div className="training-exercises">{selectedDay.exercises.map((exercise, index) => {
               const prescription = exercise.prescriptions.find(item => item.week === week)!;
@@ -576,6 +596,281 @@ export function TrainingPlanner() {
         </div>
       </form>
     </Modal>
+
+    {draft && selectedDay && (
+      <Modal
+        open={copyDayModalOpen}
+        onClose={() => setCopyDayModalOpen(false)}
+        eyebrow={`SEMANA ${week} · ${selectedDay.name}`}
+        title="Copiar entrenamiento del día"
+        subtitle="Elige a qué semana y días quieres copiar los ejercicios de este día."
+        maxWidthClass="max-w-lg"
+        titleId="copy-day-modal-title"
+      >
+        <div className="grid gap-3">
+          <label className="grid gap-1 text-xs font-semibold text-[var(--clinical-muted)]">
+            Semana destino
+            <select
+              value={copyDayTargetWeek}
+              onChange={(event) => {
+                setCopyDayTargetWeek(Number(event.target.value));
+                setCopyDayTargetIds([]);
+              }}
+              className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] px-3 py-2 text-sm text-[var(--clinical-text)] outline-none"
+            >
+              {Array.from({ length: draft.duration_weeks }, (_, i) => i + 1).map((w) => (
+                <option key={w} value={w}>Semana {w}{w === week ? " (actual)" : ""}</option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid gap-1.5">
+            <span className="text-xs font-semibold text-[var(--clinical-muted)]">Días destino</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {trainingDays(draft, copyDayTargetWeek).map((day) => {
+                const isSame = copyDayTargetWeek === week && day.id === selectedDay.id;
+                const checked = copyDayTargetIds.includes(day.id);
+                return (
+                  <button
+                    key={day.id}
+                    type="button"
+                    disabled={isSame}
+                    onClick={() =>
+                      setCopyDayTargetIds((prev) =>
+                        prev.includes(day.id) ? prev.filter((id) => id !== day.id) : [...prev, day.id]
+                      )
+                    }
+                    className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      checked
+                        ? "border-emerald-500/40 bg-emerald-950/35 text-white"
+                        : "border-[var(--clinical-line)] bg-[var(--clinical-soft)] text-[var(--clinical-text)]"
+                    }`}
+                  >
+                    <span className="truncate">Día {day.day_number}: {day.name}</span>
+                    <small className="text-[10px] text-[var(--clinical-muted)] shrink-0">
+                      {isSame ? "Origen" : checked ? "Seleccionado" : `${day.exercises.length} ej.`}
+                    </small>
+                  </button>
+                );
+              })}
+              {trainingDays(draft, copyDayTargetWeek).length < 7 && (
+                <button
+                  type="button"
+                  onClick={() => setCopyDayCreateNew((prev) => !prev)}
+                  className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                    copyDayCreateNew
+                      ? "border-emerald-500/40 bg-emerald-950/35 text-white"
+                      : "border-[var(--clinical-line)] bg-[var(--clinical-soft)] text-[var(--clinical-text)]"
+                  }`}
+                >
+                  <span>+ Crear día nuevo</span>
+                  <small className="text-[10px] text-[var(--clinical-muted)]">
+                    {copyDayCreateNew ? "Seleccionado" : "Al final"}
+                  </small>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ["replace", "Reemplazar ejercicios"],
+                ["append", "Agregar a los existentes"],
+              ] as const
+            ).map(([modeKey, label]) => (
+              <button
+                key={modeKey}
+                type="button"
+                onClick={() => setCopyDayMode(modeKey)}
+                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  copyDayMode === modeKey
+                    ? "border-emerald-500/40 bg-emerald-950/35 text-white"
+                    : "border-[var(--clinical-line)] bg-[var(--clinical-soft)] text-[var(--clinical-muted)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setCopyDayModalOpen(false)} className="admin-manage-btn">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={!copyDayTargetIds.length && !copyDayCreateNew}
+              onClick={() => {
+                const next = copyTrainingDay(draft, {
+                  fromWeek: week,
+                  fromDayId: selectedDay.id,
+                  toWeek: copyDayTargetWeek,
+                  toDayIds: copyDayTargetIds,
+                  createNewDay: copyDayCreateNew,
+                  mode: copyDayMode,
+                });
+                setDraft(next);
+                setDirty(true);
+                setCopyDayModalOpen(false);
+                toast(`Entrenamiento de ${selectedDay.name} copiado a semana ${copyDayTargetWeek}.`);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#07845c] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+            >
+              <Copy size={14} />
+              Copiar día
+            </button>
+          </div>
+        </div>
+      </Modal>
+    )}
+
+    {draft && (
+      <Modal
+        open={copyWeekModalOpen}
+        onClose={() => setCopyWeekModalOpen(false)}
+        eyebrow={`SEMANA ${week}`}
+        title="Copiar semana completa"
+        subtitle="Duplica los días, ejercicios, series y metas de esta semana a las semanas que elijas."
+        maxWidthClass="max-w-lg"
+        titleId="copy-week-modal-title"
+      >
+        <div className="grid gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {Array.from({ length: draft.duration_weeks }, (_, i) => i + 1).map((targetWeek) => {
+              const isSource = targetWeek === week;
+              const checked = copyWeekTargets.includes(targetWeek);
+              return (
+                <button
+                  key={targetWeek}
+                  type="button"
+                  disabled={isSource}
+                  onClick={() =>
+                    setCopyWeekTargets((prev) =>
+                      prev.includes(targetWeek) ? prev.filter((w) => w !== targetWeek) : [...prev, targetWeek]
+                    )
+                  }
+                  className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    checked
+                      ? "border-emerald-500/40 bg-emerald-950/35 text-white"
+                      : "border-[var(--clinical-line)] bg-[var(--clinical-soft)] text-[var(--clinical-text)]"
+                  }`}
+                >
+                  <span>Semana {targetWeek}</span>
+                  <small className="text-[10px] text-[var(--clinical-muted)]">
+                    {isSource ? "Origen" : checked ? "Sí" : "No"}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setCopyWeekModalOpen(false)} className="admin-manage-btn">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={!copyWeekTargets.length}
+              onClick={() => {
+                const next = copyTrainingWeekToTargets(draft, week, copyWeekTargets);
+                setDraft(next);
+                setDirty(true);
+                setCopyWeekModalOpen(false);
+                toast(`Semana ${week} copiada a ${copyWeekTargets.length} ${copyWeekTargets.length === 1 ? "semana" : "semanas"}.`);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#07845c] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+            >
+              <Copy size={14} />
+              Copiar semana
+            </button>
+          </div>
+        </div>
+      </Modal>
+    )}
+
+    {draft && (
+      <Modal
+        open={copyBlockModalOpen}
+        onClose={() => setCopyBlockModalOpen(false)}
+        eyebrow="DUPLICAR RUTINA"
+        title="Copiar bloque completo"
+        subtitle="Crea una copia independiente de toda esta rutina para el mismo cliente o para otro cliente."
+        maxWidthClass="max-w-lg"
+        titleId="copy-block-modal-title"
+      >
+        <div className="grid gap-3">
+          <label className="grid gap-1 text-xs font-semibold text-[var(--clinical-muted)]">
+            Nombre del nuevo bloque
+            <input
+              value={copyBlockName}
+              onChange={(event) => setCopyBlockName(event.target.value)}
+              placeholder="Ej. Hipertrofia · Rotación 2"
+              className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] px-3 py-2 text-sm text-[var(--clinical-text)] outline-none"
+            />
+          </label>
+          <label className="grid gap-1 text-xs font-semibold text-[var(--clinical-muted)]">
+            Cliente destino
+            <select
+              value={copyBlockClientId}
+              onChange={(event) => setCopyBlockClientId(Number(event.target.value))}
+              className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] px-3 py-2 text-sm text-[var(--clinical-text)] outline-none"
+            >
+              {db.getClients().map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}{c.id === clientId ? " (actual)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setCopyBlockModalOpen(false)} className="admin-manage-btn">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={!copyBlockName.trim()}
+              onClick={() => {
+                const cloned = duplicateTraining(draft, copyBlockClientId, copyBlockName.trim());
+                const saved = db.saveTrainingProgram({
+                  client_id: cloned.client_id,
+                  name: cloned.name,
+                  objective: cloned.objective,
+                  start_date: cloned.start_date,
+                  duration_weeks: cloned.duration_weeks,
+                  mesocycle_number: cloned.mesocycle_number,
+                  rotation_number: copyBlockClientId === clientId ? cloned.rotation_number + 1 : 1,
+                  priorities: cloned.priorities,
+                  split: cloned.split,
+                  notes: cloned.notes,
+                  status: "draft",
+                  days: cloned.days,
+                  week_days: cloned.week_days,
+                  weekly_volume_targets: cloned.weekly_volume_targets,
+                  volume_ranges: cloned.volume_ranges,
+                  approval_history: [],
+                  resources: cloned.resources,
+                });
+                setCopyBlockModalOpen(false);
+                if (copyBlockClientId === clientId) {
+                  setPrograms(db.getTrainingPrograms(clientId));
+                  setDraft(independentTrainingProgram(saved));
+                  setDayId(trainingDays(saved, 1)[0]?.id ?? "");
+                  setWeek(1);
+                  setDirty(false);
+                  toast(`Bloque "${saved.name}" duplicado para ${client.name}.`);
+                } else {
+                  toast(`Bloque "${saved.name}" copiado al cliente destino.`);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#07845c] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+            >
+              <Copy size={14} />
+              Copiar bloque
+            </button>
+          </div>
+        </div>
+      </Modal>
+    )}
 
     <ConfirmDialog open={deleteOpen} title="Eliminar rutina" message="Se eliminará este bloque de entrenamiento. Los datos nutricionales del cliente no cambian." onCancel={() => setDeleteOpen(false)} onConfirm={removeProgram}/>
   </div>;

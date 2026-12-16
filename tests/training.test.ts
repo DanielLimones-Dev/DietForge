@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { copyTrainingWeek, createTrainingDraft, exerciseFromLibrary, independentTrainingProgram, replaceTrainingDays, resizeProgramWeeks, trainingDateValue, trainingDays, trainingProgramIssues, weeklyMuscleVolume } from "../src/lib/training.ts";
+import { copyTrainingDay, copyTrainingWeek, copyTrainingWeekToTargets, createTrainingDraft, exerciseFromLibrary, independentTrainingProgram, replaceTrainingDays, resizeProgramWeeks, trainingDateValue, trainingDays, trainingProgramIssues, weeklyMuscleVolume } from "../src/lib/training.ts";
 import { trainingProgramHtml } from "../src/lib/training-pdf.ts";
 import { emptySnapshot, validateSnapshot } from "../src/lib/cloud/model.ts";
 import type { Client, TrainingProgram } from "../src/types/index.ts";
@@ -77,4 +77,45 @@ test("training PDF escapes client and exercise content", () => {
   assert.match(html, /Press &lt;script&gt;/);
   assert.ok(!html.includes("javascript:alert"));
   assert.match(html, /Daniel &amp; equipo/);
+});
+
+test("copyTrainingDay clones exercises independently to target days and new day", () => {
+  const value = independentTrainingProgram(program());
+  const week1 = trainingDays(value, 1);
+  const ex = exerciseFromLibrary({ id: "ex-1", name: "Remo con barra", muscle_group: "Espalda" }, 5);
+  ex.prescriptions[0].sets = 4;
+  week1[0].exercises.push(ex);
+
+  const replaced = copyTrainingDay(value, {
+    fromWeek: 1,
+    fromDayId: week1[0].id,
+    toWeek: 1,
+    toDayIds: [week1[1].id],
+    createNewDay: true,
+    mode: "replace",
+  });
+  const nextWeek1 = trainingDays(replaced, 1);
+  assert.equal(nextWeek1[1].exercises.length, 1);
+  assert.notEqual(nextWeek1[1].exercises[0].id, ex.id);
+  assert.equal(nextWeek1[1].exercises[0].prescriptions[0].sets, 4);
+  assert.equal(nextWeek1.length, 6);
+  assert.equal(nextWeek1[5].exercises[0].name, "Remo con barra");
+
+  nextWeek1[1].exercises[0].prescriptions[0].sets = 2;
+  assert.equal(nextWeek1[0].exercises[0].prescriptions[0].sets, 4);
+});
+
+test("copyTrainingWeekToTargets duplicates week exercises and volume targets", () => {
+  const value = independentTrainingProgram(program());
+  const week1 = trainingDays(value, 1);
+  const ex = exerciseFromLibrary({ id: "ex-2", name: "Press plano", muscle_group: "Pectoral" }, 5);
+  ex.prescriptions[0].sets = 5;
+  week1[0].exercises.push(ex);
+  value.weekly_volume_targets = { "1": { Pectoral: 12 } };
+
+  const copied = copyTrainingWeekToTargets(value, 1, [2, 3]);
+  assert.equal(trainingDays(copied, 2)[0].exercises[0].prescriptions[1].sets, 5);
+  assert.equal(trainingDays(copied, 3)[0].exercises[0].prescriptions[2].sets, 5);
+  assert.deepEqual(copied.weekly_volume_targets?.["2"], { Pectoral: 12 });
+  assert.deepEqual(copied.weekly_volume_targets?.["3"], { Pectoral: 12 });
 });
