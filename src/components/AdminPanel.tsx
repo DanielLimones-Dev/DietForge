@@ -317,7 +317,27 @@ export function AdminPanel() {
     }
   }
 
-  const users = useMemo(() => coaches.filter((c) => !c.is_admin), [coaches]);
+  const portalEmails = useMemo(
+    () => new Set(portalMemberships.map((m) => m.email.trim().toLowerCase()).filter(Boolean)),
+    [portalMemberships]
+  );
+  const coachAccounts = useMemo(
+    () =>
+      coaches.filter(
+        (c) =>
+          !(
+            portalEmails.has(c.email.trim().toLowerCase()) &&
+            !c.is_admin &&
+            !c.expires_at &&
+            !c.trial_started_at &&
+            c.clients === 0 &&
+            c.plans === 0
+          )
+      ),
+    [coaches, portalEmails]
+  );
+
+  const users = useMemo(() => coachAccounts.filter((c) => !c.is_admin), [coachAccounts]);
   const activeCount = useMemo(() => users.filter((c) => state(c) === "Activo").length, [users]);
   const attentionCount = useMemo(
     () => users.filter((c) => ["Vencido", "Suspendido"].includes(state(c))).length,
@@ -327,7 +347,7 @@ export function AdminPanel() {
 
   const filteredCoaches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return coaches.filter((c) => {
+    return coachAccounts.filter((c) => {
       if (q && !c.email.toLowerCase().includes(q)) return false;
       const s = state(c);
       if (statusFilter === "active") return s === "Activo";
@@ -335,7 +355,7 @@ export function AdminPanel() {
       if (statusFilter === "pending") return !c.confirmed || s === "Pendiente";
       return true;
     });
-  }, [coaches, query, statusFilter]);
+  }, [coachAccounts, query, statusFilter]);
 
   const filteredHistory = useMemo(() => {
     if (auditFilter === "all") return history;
@@ -431,7 +451,7 @@ export function AdminPanel() {
           onClick={() => setAdminSection("coaches")}
         >
           <span>Coaches y accesos</span>
-          <small>{coaches.length}</small>
+          <small>{coachAccounts.length}</small>
         </button>
         <button
           type="button"
@@ -664,7 +684,7 @@ export function AdminPanel() {
               <div className="admin-directory-title">
                 <h2>Coaches y accesos</h2>
                 <span className="admin-count-pill">
-                  {filteredCoaches.length} de {coaches.length}
+                  {filteredCoaches.length} de {coachAccounts.length}
                 </span>
               </div>
             </div>
@@ -687,7 +707,7 @@ export function AdminPanel() {
           <div className="admin-filter-tabs" role="tablist" aria-label="Filtrar coaches por estado">
             {(
               [
-                ["all", "Todos", coaches.length],
+                ["all", "Todos", coachAccounts.length],
                 ["active", "Activos", activeCount],
                 ["pending", "Pendientes", pendingCount],
                 ["attention", "Vencidos / Susp.", attentionCount],
