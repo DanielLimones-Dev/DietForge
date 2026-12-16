@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ShieldCheck, Users, Clock, Plus, RefreshCw, Search, Trash2,
   AlertTriangle, CheckCircle2, PauseCircle, X, SlidersHorizontal, History as HistoryIcon, ExternalLink, Copy, Eye
@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { db, retryCloudSave } from "@/lib/db";
 import { grantPortal, memberships, readPortal, writeActivity, type PortalMembership } from "@/lib/client-portal";
 import { extractRoutineOnlyCheckIn } from "@/lib/portal-checkin";
+import { defaultPortalVisibility, extractPortalVisibility, type PortalModuleKey, type PortalVisibility } from "@/lib/portal-visibility";
 import { extractQuestionnaireState } from "./PortalOnboardingQuestionnaire";
 import { trainingDateValue } from "@/lib/training";
 import type { Activity } from "@/lib/training-tracking";
@@ -186,6 +187,87 @@ export function AdminPanel() {
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo actualizar el modo de check-in.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const togglePortalModule = async (client: Client, moduleKey: PortalModuleKey) => {
+    let ownerId = portalOwnerId;
+    if (!ownerId) {
+      const { data } = await supabase.auth.getUser();
+      ownerId = data.user?.id ?? "";
+      if (ownerId) setPortalOwnerId(ownerId);
+    }
+    if (!ownerId) return;
+    const currentActivity = portalPreviewActivity[client.id] ?? [];
+    const { latestConfig, visibility } = extractPortalVisibility(currentActivity);
+    const nextVisibility: PortalVisibility = { ...visibility, [moduleKey]: !visibility[moduleKey] };
+    if (!Object.values(nextVisibility).some(Boolean)) {
+      setError("Deja al menos una sección visible en el portal.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await writeActivity(ownerId, client.id, {
+        id: latestConfig?.id ?? crypto.randomUUID(),
+        kind: "event",
+        data: {
+          date: trainingDateValue(),
+          completed: false,
+          title: "Visibilidad del portal",
+          event_type: "portal_visibility",
+          modules: nextVisibility,
+          updated_at: new Date().toISOString(),
+        },
+      });
+      const refreshed = await readPortal(ownerId, client.id);
+      setPortalPreviewActivity((prev) => ({ ...prev, [client.id]: refreshed.activity }));
+      setNotice(`Visibilidad del portal actualizada para ${client.name}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo actualizar la visibilidad del portal.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleQuestionnaireForClient = async (client: Client, nextEnabled: boolean) => {
+    let ownerId = portalOwnerId;
+    if (!ownerId) {
+      const { data } = await supabase.auth.getUser();
+      ownerId = data.user?.id ?? "";
+      if (ownerId) setPortalOwnerId(ownerId);
+    }
+    if (!ownerId) return;
+    const currentActivity = portalPreviewActivity[client.id] ?? [];
+    const currentConfig = extractQuestionnaireState(currentActivity).latestConfig;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await writeActivity(ownerId, client.id, {
+        id: currentConfig?.id ?? crypto.randomUUID(),
+        kind: "event",
+        data: {
+          date: trainingDateValue(),
+          completed: false,
+          title: "Cuestionario inicial Online",
+          event_type: "onboarding_questionnaire",
+          enabled: nextEnabled,
+          updated_at: new Date().toISOString(),
+        },
+      });
+      const refreshed = await readPortal(ownerId, client.id);
+      setPortalPreviewActivity((prev) => ({ ...prev, [client.id]: refreshed.activity }));
+      setNotice(
+        nextEnabled
+          ? `Cuestionario inicial activado para ${client.name}.`
+          : `Cuestionario inicial desactivado para ${client.name}.`
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo actualizar el cuestionario.");
     } finally {
       setBusy(false);
     }
@@ -646,15 +728,8 @@ export function AdminPanel() {
                         const isEnabled = Boolean(membership?.enabled);
                         const currentEmail = clientEmailDrafts[c.id] ?? membership?.email ?? c.email ?? "";
                         const isExpanded = expandedPortalClientId === c.id;
-                        const plansCount = db.getMealPlans(c.id).length;
-                        const programs = db.getTrainingPrograms(c.id);
-                        const activePrograms = programs.filter((p) => p.status === "active").length;
-                        const activity = portalPreviewActivity[c.id] ?? [];
-                        const routineOnly = extractRoutineOnlyCheckIn(activity).enabled;
-                        const qState = extractQuestionnaireState(activity);
                         return (
-                          <Fragment key={c.id}>
-                          <tr className="admin-coach-row">
+                          <tr key={c.id} className="admin-coach-row">
                             <td>
                               <div className="admin-account-cell">
                                 <span className="admin-avatar" aria-hidden="true">
@@ -705,7 +780,7 @@ export function AdminPanel() {
                                   aria-expanded={isExpanded}
                                 >
                                   <Eye size={13} />
-                                  {isExpanded ? "Ocultar" : "Ver portal"}
+                                  Ver portal
                                 </button>
                                 <Link href={`/clients/${c.id}/care`} className="admin-manage-btn">
                                   <ExternalLink size={13} />
@@ -714,84 +789,146 @@ export function AdminPanel() {
                               </div>
                             </td>
                           </tr>
-                          {isExpanded && (
-                            <tr className="admin-coach-row">
-                              <td colSpan={5}>
-                                <div className="rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-3.5 grid gap-3">
-                                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                                    <div>
-                                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                                        Visible en el portal de {c.name}
-                                      </p>
-                                      <p className="text-xs text-gray-400">
-                                        {loadingPortalPreviewId === c.id
-                                          ? "Consultando configuración del portal…"
-                                          : isEnabled
-                                            ? "El cliente puede entrar a /portal con estos módulos."
-                                            : "Portal desactivado: habilítalo para que pueda iniciar sesión."}
-                                      </p>
-                                    </div>
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <button
-                                        type="button"
-                                        disabled={busy || loadingPortalPreviewId === c.id}
-                                        onClick={() => void toggleRoutineOnlyForClient(c, !routineOnly)}
-                                        className="admin-manage-btn"
-                                      >
-                                        {routineOnly ? "Check-in: Solo rutina (cambiar)" : "Activar check-in solo rutina"}
-                                      </button>
-                                      <Link href={`/clients/${c.id}`} className="admin-manage-btn">
-                                        <ExternalLink size={13} />
-                                        Expediente
-                                      </Link>
-                                    </div>
-                                  </div>
-                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
-                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Dieta</span>
-                                      <strong className="text-white">
-                                        {plansCount > 0 ? `${plansCount} ${plansCount === 1 ? "plan" : "planes"}` : "Sin dieta"}
-                                      </strong>
-                                    </div>
-                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
-                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Rutina</span>
-                                      <strong className="text-white">
-                                        {activePrograms > 0
-                                          ? `${activePrograms} publicada${activePrograms === 1 ? "" : "s"}`
-                                          : programs.length > 0
-                                            ? "En borrador"
-                                            : "Sin rutina"}
-                                      </strong>
-                                    </div>
-                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
-                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Check-in</span>
-                                      <strong className="text-white">
-                                        {routineOnly ? "Solo rutina (con fotos)" : "Completo (dieta y rutina)"}
-                                      </strong>
-                                    </div>
-                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
-                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Cuestionario</span>
-                                      <strong className="text-white">
-                                        {qState.response ? "Completado" : qState.enabled ? "Activo" : "Desactivado"}
-                                      </strong>
-                                    </div>
-                                    <div className="rounded-lg border border-white/10 bg-black/20 p-2.5">
-                                      <span className="block text-[10px] uppercase tracking-wider text-gray-400">Agenda y Chat</span>
-                                      <strong className="text-white">
-                                        {isEnabled ? "Disponibles" : "Sin acceso"}
-                                      </strong>
-                                    </div>
-                                  </div>
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                          </Fragment>
                         );
                       })}
                     </tbody>
                   </table>
                 </div>
+                {(() => {
+                  const modalClient = expandedPortalClientId === null ? null : portalClients.find((c) => c.id === expandedPortalClientId) ?? null;
+                  if (!modalClient) return null;
+                  const membership = membershipMap.get(modalClient.id);
+                  const isEnabled = Boolean(membership?.enabled);
+                  const plansCount = db.getMealPlans(modalClient.id).length;
+                  const programs = db.getTrainingPrograms(modalClient.id);
+                  const activePrograms = programs.filter((p) => p.status === "active").length;
+                  const activity = portalPreviewActivity[modalClient.id] ?? [];
+                  const routineOnly = extractRoutineOnlyCheckIn(activity).enabled;
+                  const qState = extractQuestionnaireState(activity);
+                  const visibility = activity.length ? extractPortalVisibility(activity).visibility : defaultPortalVisibility;
+                  const moduleItems: { key: PortalModuleKey; label: string; detail: string }[] = [
+                    { key: "diet", label: "Dieta", detail: plansCount > 0 ? `${plansCount} ${plansCount === 1 ? "plan" : "planes"}` : "Sin dieta" },
+                    { key: "training", label: "Rutina", detail: activePrograms > 0 ? `${activePrograms} publicada${activePrograms === 1 ? "" : "s"}` : programs.length > 0 ? "En borrador" : "Sin rutina" },
+                    { key: "progress", label: "Progreso y Check-in", detail: routineOnly ? "Solo rutina (con fotos)" : "Completo (dieta y rutina)" },
+                    { key: "agenda", label: "Agenda", detail: isEnabled ? "Citas del portal" : "Sin acceso" },
+                    { key: "chat", label: "Chat", detail: isEnabled ? "Mensajes coach/cliente" : "Sin acceso" },
+                  ];
+                  return (
+                    <div
+                      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="portal-visibility-modal-title"
+                      onClick={() => setExpandedPortalClientId(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setExpandedPortalClientId(null);
+                      }}
+                    >
+                      <div
+                        className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-emerald-500/25 bg-[#0e1513] p-5 shadow-2xl grid gap-4"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                              Visible en el portal
+                            </p>
+                            <h3 id="portal-visibility-modal-title" className="text-lg font-bold text-white">
+                              {modalClient.name}
+                            </h3>
+                            <p className="text-xs text-gray-400">
+                              {loadingPortalPreviewId === modalClient.id
+                                ? "Consultando configuración del portal…"
+                                : isEnabled
+                                  ? "Activa o desactiva las secciones que el cliente verá en /portal."
+                                  : "Portal desactivado: habilítalo para que pueda iniciar sesión."}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label="Cerrar tarjeta del portal"
+                            onClick={() => setExpandedPortalClientId(null)}
+                            className="admin-manage-btn"
+                          >
+                            <X size={15} />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {moduleItems.map((item) => {
+                            const active = visibility[item.key];
+                            return (
+                              <div
+                                key={item.key}
+                                className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/25 p-3"
+                              >
+                                <div className="min-w-0">
+                                  <span className="block text-sm font-semibold text-white">{item.label}</span>
+                                  <small className="block text-xs text-gray-400 truncate">{item.detail}</small>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={busy || loadingPortalPreviewId === modalClient.id}
+                                  onClick={() => void togglePortalModule(modalClient, item.key)}
+                                  className={`admin-status-badge cursor-pointer ${active ? "is-active" : "is-pending"}`}
+                                >
+                                  {active ? "Visible" : "Oculto"}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-white/10">
+                          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 p-3">
+                            <div>
+                              <span className="block text-xs font-semibold text-white">Check-in de solo rutina</span>
+                              <small className="block text-[11px] text-gray-400">
+                                {routineOnly ? "Activo (sin campos de dieta, con fotos)" : "Desactivado (check-in completo)"}
+                              </small>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy || loadingPortalPreviewId === modalClient.id}
+                              onClick={() => void toggleRoutineOnlyForClient(modalClient, !routineOnly)}
+                              className={`admin-status-badge cursor-pointer ${routineOnly ? "is-active" : "is-pending"}`}
+                            >
+                              {routineOnly ? "Activo" : "Inactivo"}
+                            </button>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 p-3">
+                            <div>
+                              <span className="block text-xs font-semibold text-white">Cuestionario inicial</span>
+                              <small className="block text-[11px] text-gray-400">
+                                {qState.response ? "Completado" : qState.enabled ? "Activo al entrar" : "Desactivado"}
+                              </small>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy || loadingPortalPreviewId === modalClient.id}
+                              onClick={() => void toggleQuestionnaireForClient(modalClient, !qState.enabled)}
+                              className={`admin-status-badge cursor-pointer ${qState.enabled ? "is-active" : "is-pending"}`}
+                            >
+                              {qState.enabled ? "Activo" : "Inactivo"}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
+                          <Link href={`/clients/${modalClient.id}/care`} className="admin-manage-btn">
+                            <ExternalLink size={13} />
+                            Abrir Seguimiento
+                          </Link>
+                          <Link href={`/clients/${modalClient.id}`} className="admin-manage-btn">
+                            <ExternalLink size={13} />
+                            Expediente
+                          </Link>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
                 {!list.length && (
                   <div className="admin-empty">
                     <p>No hay clientes en este apartado todavía.</p>

@@ -5,6 +5,7 @@ import {Bell,CalendarDays,Check,ChevronRight,Dumbbell,LogOut,MessageSquare,Moon,
 import {foodRatio} from '@/lib/meal-day';
 import {useWhiteLabel} from '@/lib/white-label';
 import type {Activity} from '@/lib/training-tracking';
+import type {PortalVisibility} from '@/lib/portal-visibility';
 import type {Food,MealPlan,MealPlanItem} from '@/types';
 
 const mealNames:Record<string,string>={pre_workout:'Pre-Entreno',intra_workout:'Intra-Entreno',post_workout:'Post-Entreno',meal1:'Comida 1',meal2:'Comida 2',meal3:'Comida 3',meal4:'Comida 4',meal5:'Comida 5',meal6:'Comida 6'};
@@ -37,7 +38,8 @@ export function PortalTopBar({dark,onDark,signedIn,onLogout,signingOut,context}:
 }
 
 /** Primary navigation: four large, labelled targets. No nested menus. */
-export function PortalTabs({tab,onChange,dietPending,animate=false}:{tab:string;onChange:(tab:PortalTabKey)=>void;dietPending?:boolean;animate?:boolean}){
+export function PortalTabs({tab,onChange,dietPending,animate=false,visibleTabs}:{tab:string;onChange:(tab:PortalTabKey)=>void;dietPending?:boolean;animate?:boolean;visibleTabs?:PortalVisibility}){
+ const shownTabs=visibleTabs?portalTabs.filter(item=>visibleTabs[item.key]!==false):portalTabs;
  const reveal=(key:string)=>{const node=document.querySelector<HTMLElement>(`[data-portal-tab="${key}"]`);node?.scrollIntoView({block:'nearest',inline:'nearest'});};
  const select=(key:PortalTabKey)=>{
   if(key===tab)return;
@@ -49,7 +51,7 @@ export function PortalTabs({tab,onChange,dietPending,animate=false}:{tab:string;
   transition.ready.catch(()=>{});
   transition.finished.finally(()=>reveal(key));
  };
- return <nav className="care-tabs portal-tabs" aria-label="Secciones de mi portal">{portalTabs.map(item=><button key={item.key} type="button" data-portal-tab={item.key} id={`portal-tab-${item.key}`} aria-current={tab===item.key?'page':undefined} className={tab===item.key?'selected':''} onClick={()=>select(item.key)}><item.icon size={18} aria-hidden="true"/><span className="portal-tab-label">{item.label}</span>{item.key==='diet'&&dietPending&&<span className="care-tab-badge" aria-label="Ajuste de dieta sin leer"><Bell size={12}/><span>Nuevo</span></span>}</button>)}</nav>;
+ return <nav className="care-tabs portal-tabs" aria-label="Secciones de mi portal">{shownTabs.map(item=><button key={item.key} type="button" data-portal-tab={item.key} id={`portal-tab-${item.key}`} aria-current={tab===item.key?'page':undefined} className={tab===item.key?'selected':''} onClick={()=>select(item.key)}><item.icon size={18} aria-hidden="true"/><span className="portal-tab-label">{item.label}</span>{item.key==='diet'&&dietPending&&<span className="care-tab-badge" aria-label="Ajuste de dieta sin leer"><Bell size={12}/><span>Nuevo</span></span>}</button>)}</nav>;
 }
 
 export function PortalEmpty({icon:Icon=Salad,title,description,action}:{icon?:typeof Salad;title:string;description:string;action?:{label:string;onClick:()=>void}}){
