@@ -16,7 +16,6 @@ import { ConfirmDialog } from "./ui";
 import { DeleteIconButton } from "./ui/delete-icon-button";
 import {TrainingRepRange} from "./TrainingRepRange";
 import {TrainingLiveFeedback} from "./TrainingLiveFeedback";
-import {TrainingTools} from "./TrainingTools";
 import {TrainingVideoEditor} from './TrainingMedia';
 import {exerciseVideo} from '@/lib/training-media';
 import {detailedVolume} from '@/lib/training-tracking';
@@ -27,6 +26,10 @@ const goals: { value: TrainingGoal; label: string }[] = [
   { value: "recomposition", label: "Recomposición" }, { value: "conditioning", label: "Acondicionamiento" },
   { value: "maintenance", label: "Mantenimiento" },
 ];
+const daySplitPresets = ["Upper", "Lower", "Push", "Pull", "Legs", "Full Body", "Torso", "Pierna", "Descanso"] as const;
+const syncSplitFromDays = (program: TrainingProgram, targetWeek: number) => {
+  program.split = trainingDays(program, targetWeek).map(day => day.name.trim()).filter(Boolean).join(" · ");
+};
 
 function asProgram(clientId: number, clientName: string): TrainingProgram {
   const now = new Date().toISOString();
@@ -158,12 +161,12 @@ export function TrainingPlanner() {
   const addDay = () => mutate(program => {
     const days=trainingDays(program,week);if (days.length >= 7) return;
     const next = days.length + 1; const newDay = { id: `day-${crypto.randomUUID()}`, day_number: next, name: `Día ${next}`, notes: "", exercises: [] };
-    days.push(newDay); setDayId(newDay.id);
+    days.push(newDay); syncSplitFromDays(program, week); setDayId(newDay.id);
   });
   const removeDay = () => {
     if (!draft || currentDays.length <= 1 || !selectedDay) return;
     const fallback = currentDays.find(day => day.id !== selectedDay.id)?.id ?? "";
-    mutate(program => { replaceTrainingDays(program,week,trainingDays(program,week).filter(day => day.id !== selectedDay.id).map((day, index) => ({ ...day, day_number: index + 1 }))); }); setDayId(fallback);
+    mutate(program => { replaceTrainingDays(program,week,trainingDays(program,week).filter(day => day.id !== selectedDay.id).map((day, index) => ({ ...day, day_number: index + 1 }))); syncSplitFromDays(program, week); }); setDayId(fallback);
   };
 
   return <div className="training-page" data-page-cascade onFocusCapture={revealFocusedCascade}>
@@ -189,8 +192,6 @@ export function TrainingPlanner() {
     {programs.length > 0 && <nav className="training-program-tabs" data-cascade="1" aria-label="Rutinas del cliente">{programs.map(program => <button type="button" key={program.id} className={draft?.id === program.id ? "active" : ""} onClick={() => chooseProgram(program)}><span>{program.name}</span><small>{program.duration_weeks} sem · {program.status === "active" ? "Activa" : program.status === "draft" ? "Borrador" : "Archivada"}</small></button>)}</nav>}
 
     {!draft ? <section className="training-empty" data-cascade="1"><span><Dumbbell size={28}/></span><h2>Crea la primera rutina personalizada</h2><p>Empieza con cinco días y cinco semanas. Puedes adaptar cada ejercicio, serie, rango de repeticiones y RIR.</p><button type="button" onClick={startNew}><Plus size={16}/>Crear rutina</button></section> : <>
-      <TrainingTools program={draft} week={week} onChange={p=>{setDraft(independentTrainingProgram(p));setDirty(true);}} onOpen={p=>{if(dirty&&!window.confirm("¿Cargar esta rutina y descartar los cambios sin guardar?"))return;const next=independentTrainingProgram(p);setDraft(next);setDayId(trainingDays(next,1)[0]?.id??"");setWeek(1);setDirty(p.id===0);setPrograms(db.getTrainingPrograms(clientId));}}/>
-
       <details className="training-collapsible" data-cascade="2" open={draft.id === 0}>
         <summary>
           <div>
@@ -211,7 +212,6 @@ export function TrainingPlanner() {
           <label>Semanas<input type="number" min="1" max="12" value={draft.duration_weeks} onChange={event => { const value = normalizeTrainingWeeks(Number(event.target.value)); setDraft(current => current ? resizeProgramWeeks(current, value) : current); setDirty(true); setWeek(current => Math.min(current, value)); }}/></label>
           <label>Mesociclo<input type="number" min="1" value={draft.mesocycle_number} onChange={event => mutate(program => { program.mesocycle_number = Number(event.target.value) || 1; })}/></label>
           <label>Rotación<input type="number" min="1" value={draft.rotation_number} onChange={event => mutate(program => { program.rotation_number = Number(event.target.value) || 1; })}/></label>
-          <label className="wide">Split / distribución<input value={draft.split} placeholder="Ej. Upper · Lower · Descanso · Push · Pull" onChange={event => mutate(program => { program.split = event.target.value; })}/></label>
           <label className="wide">Prioridades<input value={draft.priorities.join(", ")} placeholder="Ej. Brazos, espalda, cuádriceps" onChange={event => mutate(program => { program.priorities = event.target.value.split(",").map(value => value.trim()).filter(Boolean).slice(0, 5); })}/></label>
           <label>Estado<select value={draft.status} onChange={event => mutate(program => { program.status = event.target.value as TrainingProgram["status"]; })}><option value="draft">Borrador</option><option value="active">Activa</option><option value="archived">Archivada</option></select></label>
           <label className="full">Indicaciones generales<textarea rows={2} value={draft.notes ?? ""} onChange={event => mutate(program => { program.notes = event.target.value; })}/></label>
@@ -224,7 +224,7 @@ export function TrainingPlanner() {
           <div className="training-day-tabs" aria-label={`Días de entrenamiento de semana ${week}`}>{currentDays.map(day => <button type="button" key={day.id} className={selectedDay?.id === day.id ? "active" : ""} onClick={() => setDayId(day.id)}><span>{String(day.day_number).padStart(2, "0")}</span>{day.name}<small>{day.exercises.length} ejercicios</small></button>)}<button type="button" className="add-day" onClick={addDay} disabled={currentDays.length >= 7}><Plus size={16}/>Día</button></div>
 
           {selectedDay && <section className="training-day-editor">
-            <div className="training-day-head"><div><label>Día dentro de la semana {week}<select value={selectedDay.weekday_offset??selectedDay.day_number-1} onChange={event=>mutate(program=>{const day=trainingDays(program,week).find(d=>d.id===selectedDay.id);if(day)day.weekday_offset=Number(event.target.value);})}>{Array.from({length:7},(_,i)=><option key={i} value={i}>Día {i+1}</option>)}</select></label><input aria-label="Nombre del día" value={selectedDay.name} onChange={event => mutate(program => { const day = trainingDays(program,week).find(item => item.id === selectedDay.id); if (day) day.name = event.target.value; })}/><input aria-label="Notas del día" value={selectedDay.notes ?? ""} placeholder="Enfoque, calentamiento o indicaciones del día" onChange={event => mutate(program => { const day = trainingDays(program,week).find(item => item.id === selectedDay.id); if (day) day.notes = event.target.value; })}/></div><div><button type="button" onClick={() => { setReplacing(null); setAddedExerciseCount(0); setLibraryOpen(true); }}><Plus size={15}/>Agregar ejercicio</button><button type="button" className="danger" onClick={removeDay} disabled={currentDays.length <= 1}><Trash2 size={15}/>Eliminar día</button></div></div>
+            <div className="training-day-head"><div><label>Día dentro de la semana {week}<select value={selectedDay.weekday_offset??selectedDay.day_number-1} onChange={event=>mutate(program=>{const day=trainingDays(program,week).find(d=>d.id===selectedDay.id);if(day)day.weekday_offset=Number(event.target.value);})}>{Array.from({length:7},(_,i)=><option key={i} value={i}>Día {i+1}</option>)}</select></label><label>Distribución del día<select aria-label="Distribución del día" value={daySplitPresets.includes(selectedDay.name as (typeof daySplitPresets)[number])?selectedDay.name:""} onChange={event=>{const value=event.target.value;if(!value)return;mutate(program=>{const day=trainingDays(program,week).find(item=>item.id===selectedDay.id);if(day){day.name=value;syncSplitFromDays(program,week);}});}}><option value="">Personalizado</option>{daySplitPresets.map(preset=><option key={preset} value={preset}>{preset}</option>)}</select></label><input aria-label="Nombre del día" placeholder="Ej. Upper, Lower, Push, Pull, Descanso" value={selectedDay.name} onChange={event => mutate(program => { const day = trainingDays(program,week).find(item => item.id === selectedDay.id); if (day) { day.name = event.target.value; syncSplitFromDays(program, week); } })}/><input aria-label="Notas del día" value={selectedDay.notes ?? ""} placeholder="Enfoque, calentamiento o indicaciones del día" onChange={event => mutate(program => { const day = trainingDays(program,week).find(item => item.id === selectedDay.id); if (day) day.notes = event.target.value; })}/></div><div><button type="button" onClick={() => { setReplacing(null); setAddedExerciseCount(0); setLibraryOpen(true); }}><Plus size={15}/>Agregar ejercicio</button><button type="button" className="danger" onClick={removeDay} disabled={currentDays.length <= 1}><Trash2 size={15}/>Eliminar día</button></div></div>
             {selectedDay.exercises.length === 0 ? <div className="training-day-empty"><Dumbbell size={25}/><p>Agrega ejercicios desde tu biblioteca.</p><button type="button" onClick={() => { setReplacing(null); setAddedExerciseCount(0); setLibraryOpen(true); }}><Plus size={15}/>Elegir ejercicio</button></div> : <><div className="training-exercise-columns" aria-hidden="true"><span>#</span><span>Ejercicio</span><span>Carga · Series · Reps · Intensidad</span><span/></div><div className="training-exercises">{selectedDay.exercises.map((exercise, index) => {
               const prescription = exercise.prescriptions.find(item => item.week === week)!;
               const intensityType = prescription.intensity_type ?? "rir";
