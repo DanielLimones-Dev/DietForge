@@ -363,54 +363,39 @@ export function TrainingPlanner() {
                 Metas
               </button>
             </div>
-            {(() => {
-              const activeMuscles = allWeeklySeries.filter((item) => {
-                const customTarget = draft.weekly_volume_targets?.[String(week)]?.[item.muscle];
-                return item.direct > 0 || (typeof customTarget === "number" && customTarget > 0);
-              });
-              if (!activeMuscles.length) {
-                return (
-                  <p className="text-xs text-[var(--clinical-muted)]">
-                    Agrega ejercicios o define metas para ver cómo se llenan las series semanales.
-                  </p>
+            <div className="grid gap-2 max-h-72 overflow-y-auto pr-1">
+              {allWeeklySeries.map((item) => {
+                const target = draft.weekly_volume_targets?.[String(week)]?.[item.muscle] ?? item.direct;
+                const pct = target > 0 ? Math.min(100, Math.round((item.direct / target) * 100)) : 0;
+                const muscleName = item.muscle.toLocaleLowerCase("es");
+                const isPriority = draft.priorities.some(
+                  (value) =>
+                    muscleName.includes(value.toLocaleLowerCase("es")) ||
+                    value.toLocaleLowerCase("es").includes(muscleName)
                 );
-              }
-              return (
-                <div className="grid gap-2 max-h-60 overflow-y-auto pr-1">
-                  {activeMuscles.map((item) => {
-                    const target = draft.weekly_volume_targets?.[String(week)]?.[item.muscle] ?? item.direct;
-                    const pct = target > 0 ? Math.min(100, Math.round((item.direct / target) * 100)) : 0;
-                    const muscleName = item.muscle.toLocaleLowerCase("es");
-                    const isPriority = draft.priorities.some(
-                      (value) =>
-                        muscleName.includes(value.toLocaleLowerCase("es")) ||
-                        value.toLocaleLowerCase("es").includes(muscleName)
-                    );
-                    return (
-                      <div key={item.muscle} className="grid gap-1">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[var(--clinical-text)] truncate">
-                            {item.muscle}
-                            {isPriority && (
-                              <small className="ml-1 text-[10px] font-bold text-[var(--clinical-primary)]">· Prioridad</small>
-                            )}
-                          </span>
-                          <strong className="text-[11px] tabular-nums text-[var(--clinical-muted)] shrink-0">
-                            {item.direct} / {target}
-                          </strong>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/25">
-                          <div
-                            className="h-full rounded-full bg-[#07845c] transition-all duration-200"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
+                return (
+                  <div key={item.muscle} className="grid gap-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--clinical-text)] truncate">
+                        {item.muscle}
+                        {isPriority && (
+                          <small className="ml-1 text-[10px] font-bold text-[var(--clinical-primary)]">· Prioridad</small>
+                        )}
+                      </span>
+                      <strong className="text-[11px] tabular-nums text-[var(--clinical-muted)] shrink-0">
+                        {item.direct} / {target}
+                      </strong>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/25">
+                      <div
+                        className="h-full rounded-full bg-[#07845c] transition-all duration-200"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
           <TrainingLiveFeedback key={`${clientId}-${draft.id}`} clientId={clientId} programId={draft.id} week={week}/>
           <div className="training-analysis-head"><span>SEMANA {week}</span><h2>Feedback y revisión</h2><p>Control del bloque junto a los ejercicios de la semana.</p></div>
