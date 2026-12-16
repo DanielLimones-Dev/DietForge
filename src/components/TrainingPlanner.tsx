@@ -18,7 +18,11 @@ import {TrainingRepRange} from "./TrainingRepRange";
 import {TrainingLiveFeedback} from "./TrainingLiveFeedback";
 import {TrainingVideoEditor} from './TrainingMedia';
 import {exerciseVideo} from '@/lib/training-media';
-import {detailedVolume} from '@/lib/training-tracking';
+import {detailedVolume, type Activity} from '@/lib/training-tracking';
+import {supabase} from '@/lib/supabase';
+import {readPortal} from '@/lib/client-portal';
+import {extractRoutineQuestionnaireState} from '@/lib/routine-questionnaire';
+import {CoachRoutineQuestionnaireSummary} from './PortalRoutineQuestionnaire';
 
 const baseLibrary = exerciseData as ExerciseLibraryItem[];
 const goals: { value: TrainingGoal; label: string }[] = [
@@ -53,6 +57,24 @@ export function TrainingPlanner() {
   const [muscle, setMuscle] = useState("Todos");
   const [addedExerciseCount, setAddedExerciseCount] = useState(0);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [routineQuestionnaire, setRoutineQuestionnaire] = useState<Activity | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getUser();
+        const ownerId = data.user?.id;
+        if (!ownerId || !live) return;
+        const portal = await readPortal(ownerId, clientId);
+        if (!live) return;
+        setRoutineQuestionnaire(extractRoutineQuestionnaireState(portal.activity).response);
+      } catch {
+        // Offline or unconfigured portal should not block routine editing.
+      }
+    })();
+    return () => { live = false; };
+  }, [clientId]);
 
   useEffect(() => {
     if (!libraryOpen) return;
@@ -190,6 +212,8 @@ export function TrainingPlanner() {
     </header>
 
     {programs.length > 0 && <nav className="training-program-tabs" data-cascade="1" aria-label="Rutinas del cliente">{programs.map(program => <button type="button" key={program.id} className={draft?.id === program.id ? "active" : ""} onClick={() => chooseProgram(program)}><span>{program.name}</span><small>{program.duration_weeks} sem · {program.status === "active" ? "Activa" : program.status === "draft" ? "Borrador" : "Archivada"}</small></button>)}</nav>}
+
+    {routineQuestionnaire && <div className="mb-4"><CoachRoutineQuestionnaireSummary response={routineQuestionnaire}/></div>}
 
     {!draft ? <section className="training-empty" data-cascade="1"><span><Dumbbell size={28}/></span><h2>Crea la primera rutina personalizada</h2><p>Empieza con cinco días y cinco semanas. Puedes adaptar cada ejercicio, serie, rango de repeticiones y RIR.</p><button type="button" onClick={startNew}><Plus size={16}/>Crear rutina</button></section> : <>
       <details className="training-collapsible" data-cascade="2" open={draft.id === 0}>

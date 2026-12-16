@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { db, retryCloudSave } from "@/lib/db";
 import { grantPortal, memberships, readPortal, writeActivity, type PortalMembership } from "@/lib/client-portal";
 import { extractRoutineOnlyCheckIn } from "@/lib/portal-checkin";
+import { extractRoutineQuestionnaireState } from "@/lib/routine-questionnaire";
 import { defaultPortalVisibility, extractPortalVisibility, type PortalModuleKey, type PortalVisibility } from "@/lib/portal-visibility";
 import { extractQuestionnaireState } from "./PortalOnboardingQuestionnaire";
 import { trainingDateValue } from "@/lib/training";
@@ -268,6 +269,46 @@ export function AdminPanel() {
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo actualizar el cuestionario.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleRoutineQuestionnaireForClient = async (client: Client, nextEnabled: boolean) => {
+    let ownerId = portalOwnerId;
+    if (!ownerId) {
+      const { data } = await supabase.auth.getUser();
+      ownerId = data.user?.id ?? "";
+      if (ownerId) setPortalOwnerId(ownerId);
+    }
+    if (!ownerId) return;
+    const currentActivity = portalPreviewActivity[client.id] ?? [];
+    const currentConfig = extractRoutineQuestionnaireState(currentActivity).latestConfig;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await writeActivity(ownerId, client.id, {
+        id: currentConfig?.id ?? crypto.randomUUID(),
+        kind: "event",
+        data: {
+          date: trainingDateValue(),
+          completed: false,
+          title: "Cuestionario inicial de rutina",
+          event_type: "routine_questionnaire",
+          enabled: nextEnabled,
+          updated_at: new Date().toISOString(),
+        },
+      });
+      const refreshed = await readPortal(ownerId, client.id);
+      setPortalPreviewActivity((prev) => ({ ...prev, [client.id]: refreshed.activity }));
+      setNotice(
+        nextEnabled
+          ? `Cuestionario de rutina activado para ${client.name}.`
+          : `Cuestionario de rutina desactivado para ${client.name}.`
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo actualizar el cuestionario de rutina.");
     } finally {
       setBusy(false);
     }
@@ -805,6 +846,7 @@ export function AdminPanel() {
                   const activity = portalPreviewActivity[modalClient.id] ?? [];
                   const routineOnly = extractRoutineOnlyCheckIn(activity).enabled;
                   const qState = extractQuestionnaireState(activity);
+                  const routineQState = extractRoutineQuestionnaireState(activity);
                   const visibility = activity.length ? extractPortalVisibility(activity).visibility : defaultPortalVisibility;
                   const moduleItems: { key: PortalModuleKey; label: string; detail: string }[] = [
                     { key: "diet", label: "Dieta", detail: plansCount > 0 ? `${plansCount} ${plansCount === 1 ? "plan" : "planes"}` : "Sin dieta" },
@@ -882,7 +924,7 @@ export function AdminPanel() {
                           })}
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-white/10">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-white/10">
                           <button
                             type="button"
                             disabled={busy || loadingPortalPreviewId === modalClient.id}
@@ -902,6 +944,28 @@ export function AdminPanel() {
                             </div>
                             <span className={`admin-status-badge shrink-0 ${routineOnly ? "is-active" : "is-pending"}`}>
                               {routineOnly ? "Activo" : "Inactivo"}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busy || loadingPortalPreviewId === modalClient.id}
+                            onClick={() => void toggleRoutineQuestionnaireForClient(modalClient, !routineQState.enabled)}
+                            aria-pressed={routineQState.enabled}
+                            className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                              routineQState.enabled
+                                ? "border-emerald-500/35 bg-emerald-950/30 hover:bg-emerald-950/45"
+                                : "border-white/10 bg-black/20 hover:bg-black/35"
+                            }`}
+                          >
+                            <div>
+                              <span className="block text-xs font-semibold text-white">Cuestionario de rutina</span>
+                              <small className="block text-[11px] text-gray-400">
+                                {routineQState.response ? "Completado" : routineQState.enabled ? "Activo en Entrenamiento" : "Desactivado"}
+                              </small>
+                            </div>
+                            <span className={`admin-status-badge shrink-0 ${routineQState.enabled ? "is-active" : "is-pending"}`}>
+                              {routineQState.enabled ? "Activo" : "Inactivo"}
                             </span>
                           </button>
 
