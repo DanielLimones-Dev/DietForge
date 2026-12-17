@@ -1,10 +1,51 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Compass, HelpCircle, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Compass, HelpCircle, Lightbulb, Sparkles } from 'lucide-react';
 import { Modal } from './ui';
-import { portalGuideItem, visiblePortalGuideItems, type PortalGuideTopic } from '@/lib/portal-guide';
+import { portalGuideItem, visiblePortalGuideItems, type PortalGuideItem, type PortalGuideTopic } from '@/lib/portal-guide';
 import type { PortalVisibility } from '@/lib/portal-visibility';
+
+function GuideDetails({ item }: { item: PortalGuideItem }) {
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-1.5">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--clinical-primary)]">
+          Cómo usarlo paso a paso
+        </span>
+        <ol className="grid gap-1.5 text-xs text-[var(--clinical-text)] pl-4 list-decimal">
+          {item.steps.map((stepText) => (
+            <li key={stepText} className="leading-relaxed">
+              {stepText}
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="grid gap-1.5">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--clinical-primary)]">
+          ¿Qué significa cada dato?
+        </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {item.glossary.map((entry) => (
+            <div
+              key={entry.term}
+              className="rounded-lg border border-[var(--clinical-line)] bg-[var(--clinical-surface)] p-2.5 grid gap-0.5"
+            >
+              <strong className="text-xs text-[var(--clinical-text)]">{entry.term}</strong>
+              <span className="text-[11px] text-[var(--clinical-muted)] leading-snug">{entry.meaning}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-start gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-2.5 text-xs text-[var(--clinical-text)]">
+        <Lightbulb size={15} className="text-[var(--clinical-primary)] shrink-0 mt-0.5" aria-hidden="true" />
+        <span>{item.tip}</span>
+      </div>
+    </div>
+  );
+}
 
 export function PortalTutorialModal({
   open,
@@ -35,10 +76,10 @@ export function PortalTutorialModal({
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow="GUÍA DEL PORTAL"
+      eyebrow="GUÍA DETALLADA DEL PORTAL"
       title="¿Cómo funciona tu espacio?"
       subtitle="Recorre cada sección paso a paso o elige directamente qué información quieres consultar."
-      maxWidthClass="max-w-xl"
+      maxWidthClass="max-w-2xl"
       titleId="portal-tutorial-modal-title"
     >
       <div className="flex items-center gap-2 flex-wrap">
@@ -64,7 +105,7 @@ export function PortalTutorialModal({
 
       {mode === 'steps' && current ? (
         <div className="grid gap-3">
-          <div className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] p-4 grid gap-2.5">
+          <div className="rounded-xl border border-[var(--clinical-line)] bg-[var(--clinical-soft)] p-4 grid gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--clinical-primary)]">
                 Paso {Math.min(step + 1, items.length)} de {items.length}
@@ -83,13 +124,11 @@ export function PortalTutorialModal({
                 ))}
               </div>
             </div>
-            <h4 className="text-base font-bold text-[var(--clinical-text)]">{current.title}</h4>
-            <p className="text-xs text-[var(--clinical-muted)] leading-relaxed">{current.description}</p>
-            <ul className="grid gap-1.5 text-xs text-[var(--clinical-text)] pl-4 list-disc">
-              {current.bullets.map((bullet) => (
-                <li key={bullet}>{bullet}</li>
-              ))}
-            </ul>
+            <div>
+              <h4 className="text-base font-bold text-[var(--clinical-text)]">{current.title}</h4>
+              <p className="text-xs text-[var(--clinical-muted)] leading-relaxed mt-0.5">{current.description}</p>
+            </div>
+            <GuideDetails item={current} />
           </div>
 
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -179,17 +218,13 @@ export function PortalHelpButton({
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        eyebrow="AYUDA RÁPIDA"
+        eyebrow="AYUDA DETALLADA"
         title={item.title}
         subtitle={item.description}
-        maxWidthClass="max-w-md"
+        maxWidthClass="max-w-xl"
         titleId={`portal-help-${topic}`}
       >
-        <ul className="grid gap-2 text-xs text-[var(--clinical-text)] pl-4 list-disc">
-          {item.bullets.map((bullet) => (
-            <li key={bullet}>{bullet}</li>
-          ))}
-        </ul>
+        <GuideDetails item={item} />
         <div className="flex justify-end pt-1">
           <button
             type="button"

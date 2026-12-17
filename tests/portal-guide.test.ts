@@ -20,4 +20,9 @@ test('visiblePortalGuideItems filters by portalVisibility and adapts routineOnly
   );
   assert.equal(items[1].title, 'Check-in de rutina y fotos');
   assert.equal(portalGuideItem('progress', false).title, 'Progreso y Check-in');
+  for (const item of items) {
+    assert.ok(item.steps.length >= 2);
+    assert.ok(item.glossary.length >= 1);
+    assert.ok(item.tip.length > 0);
+  }
 });
