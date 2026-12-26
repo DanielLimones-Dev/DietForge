@@ -7,7 +7,7 @@ import {
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { db, retryCloudSave } from "@/lib/db";
-import { grantPortal, memberships, readPortal, writeActivity, type PortalMembership } from "@/lib/client-portal";
+import { grantPortal, invitePortalClient, memberships, readPortal, writeActivity, type PortalMembership } from "@/lib/client-portal";
 import { extractRoutineOnlyCheckIn } from "@/lib/portal-checkin";
 import { extractRoutineQuestionnaireState } from "@/lib/routine-questionnaire";
 import { defaultPortalVisibility, extractPortalVisibility, type PortalModuleKey, type PortalVisibility } from "@/lib/portal-visibility";
@@ -331,11 +331,22 @@ export function AdminPanel() {
       await retryCloudSave();
       await grantPortal(client.id, targetEmail, nextEnabled);
       await reloadPortalClients();
-      setNotice(
-        nextEnabled
-          ? `Acceso al portal habilitado para ${client.name} (${targetEmail}).`
-          : `Acceso al portal revocado para ${client.name}.`
-      );
+      if (!nextEnabled) {
+        setNotice(`Acceso al portal revocado para ${client.name}.`);
+      } else {
+        try {
+          const invite = await invitePortalClient(client.id, targetEmail);
+          setNotice(
+            invite.alreadyRegistered
+              ? `Acceso habilitado y enlace de acceso enviado a ${targetEmail} (${client.name}).`
+              : `Acceso habilitado y correo de invitación enviado a ${targetEmail} (${client.name}).`
+          );
+        } catch (mailError) {
+          setNotice(
+            `Acceso habilitado para ${client.name} (${targetEmail}), pero no se pudo enviar el correo: ${mailError instanceof Error ? mailError.message : "Error de correo"}.`
+          );
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo actualizar el acceso del cliente.");
     } finally {
