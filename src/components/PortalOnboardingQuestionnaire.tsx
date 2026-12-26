@@ -15,6 +15,30 @@ export interface QuestionnaireData {
   submittedAt: string;
 }
 
+export const ONBOARDING_QUESTIONNAIRE_MARKER = "[Cuestionario inicial Online]";
+
+export function parseOnboardingQuestionnaireNotes(notes: string, fallbackDate = ""): Partial<QuestionnaireData> | null {
+  if (!notes.startsWith(ONBOARDING_QUESTIONNAIRE_MARKER) && !notes.startsWith("Cuestionario inicial (Online)")) {
+    return null;
+  }
+  const lines = notes.split("\n");
+  const get = (prefix: string) => {
+    const line = lines.find((l) => l.startsWith(prefix));
+    return line ? line.slice(prefix.length).trim() : "";
+  };
+  const daysRaw = get("Días disponibles:");
+  const daysMatch = daysRaw.match(/(\d+)/);
+  return {
+    goal: get("Objetivo:"),
+    experience: get("Experiencia:"),
+    daysPerWeek: daysMatch ? Number(daysMatch[1]) : undefined,
+    injuries: get("Lesiones/alergias:"),
+    schedule: get("Horarios:"),
+    notes: get("Notas:"),
+    submittedAt: fallbackDate,
+  };
+}
+
 export function extractQuestionnaireState(activity: Activity[]) {
   const configs = activity
     .filter((a) => a.kind === "event" && a.data?.event_type === "onboarding_questionnaire")
@@ -23,7 +47,12 @@ export function extractQuestionnaireState(activity: Activity[]) {
   const enabled = Boolean(latestConfig?.data?.enabled);
 
   const response = activity.find(
-    (a) => a.kind === "checkin" && a.data?.event_type === "onboarding_questionnaire_response"
+    (a) =>
+      a.kind === "checkin" &&
+      (a.data?.event_type === "onboarding_questionnaire_response" ||
+        (typeof a.data?.notes === "string" &&
+          (a.data.notes.startsWith(ONBOARDING_QUESTIONNAIRE_MARKER) ||
+            a.data.notes.startsWith("Cuestionario inicial (Online)"))))
   ) ?? null;
 
   return { latestConfig, enabled, response };
@@ -55,34 +84,24 @@ export function PortalOnboardingQuestionnaire({ onSave, onSaved }: PortalProps) 
     setBusy(true);
     setError("");
     try {
-      const nowIso = new Date().toISOString();
       const summaryLines = [
-        `Cuestionario inicial (Online)`,
+        ONBOARDING_QUESTIONNAIRE_MARKER,
         `Objetivo: ${goal}`,
         `Experiencia: ${experience}`,
         `Días disponibles: ${daysPerWeek} días/semana`,
-        injuries.trim() ? `Lesiones/alergias: ${injuries.trim()}` : "",
-        schedule.trim() ? `Horarios: ${schedule.trim()}` : "",
-        notes.trim() ? `Notas: ${notes.trim()}` : "",
+        injuries.trim() ? `Lesiones/alergias: ${injuries.trim().replace(/\n+/g, " ")}` : "",
+        schedule.trim() ? `Horarios: ${schedule.trim().replace(/\n+/g, " ")}` : "",
+        notes.trim() ? `Notas: ${notes.trim().replace(/\n+/g, " ")}` : "",
       ].filter(Boolean);
 
+      // `dietforge_validate_checkin` only permits standard checkin keys (`date`, `weight`, `notes`, ...).
       await onSave({
         id: crypto.randomUUID(),
         kind: "checkin",
         data: {
           date: trainingDateValue(),
           weight: numericWeight,
-          notes: summaryLines.join("\n"),
-          event_type: "onboarding_questionnaire_response",
-          questionnaire: {
-            goal,
-            experience,
-            daysPerWeek,
-            injuries: injuries.trim(),
-            schedule: schedule.trim(),
-            notes: notes.trim(),
-            submittedAt: nowIso,
-          } satisfies QuestionnaireData,
+          notes: summaryLines.join("\n").slice(0, 5000),
         },
       });
       onSaved();
@@ -197,7 +216,12 @@ export function PortalOnboardingQuestionnaire({ onSave, onSaved }: PortalProps) 
 }
 
 export function CoachQuestionnaireSummary({ response }: { response: Activity }) {
-  const q = (response.data?.questionnaire ?? {}) as Partial<QuestionnaireData>;
+  const raw = response.data?.questionnaire;
+  const q = (
+    raw && typeof raw === "object"
+      ? raw
+      : parseOnboardingQuestionnaireNotes(String(response.data?.notes ?? ""), String(response.data?.date ?? "")) ?? {}
+  ) as Partial<QuestionnaireData>;
   return (
     <section className="care-card portal-section" aria-label="Respuestas del cuestionario inicial">
       <header className="portal-section-head">
