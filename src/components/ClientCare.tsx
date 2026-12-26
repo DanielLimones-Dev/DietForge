@@ -25,7 +25,7 @@ import {useDietNotice} from '@/lib/use-diet-notice';
 import {PortalMesocycle} from './PortalMesocycle';
 import {PortalDietCard,PortalPublishDrafts,PortalTabs} from './portal/PortalParts';
 import {PortalHelpButton,PortalTutorialModal} from './PortalGuide';
-import {ArrowLeft,CalendarDays,HelpCircle,Salad,TrendingUp} from 'lucide-react';
+import {ArrowLeft,CalendarDays,CheckCircle2,HelpCircle,Salad,TrendingUp,X} from 'lucide-react';
 type ClientCareProps={clientId:number;owner?:string;coach?:boolean;initialTab?:string;showAccess?:boolean;agendaOnly?:boolean;targetCheckIn?:string};
 export function ClientCare(props:ClientCareProps){
  return <ClientCareContent key={`${props.owner??'coach'}:${props.clientId}:${!!props.coach}:${props.showAccess!==false}`} {...props}/>;
@@ -45,6 +45,20 @@ function ClientCareContent({clientId,owner:providedOwner,coach=false,initialTab,
  const sync=usePortalSync(read);
  const owner=sync.data?.id??providedOwner??'';const data=sync.data?.result??null;
  const load=sync.reload;
+ useEffect(()=>{
+  if(!message)return;
+  const timer=window.setTimeout(()=>setMessage(''),5000);
+  return ()=>window.clearTimeout(timer);
+ },[message]);
+ const toastNotice=message?(
+  <div role="status" className="fixed bottom-5 right-5 z-50 flex max-w-md items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-[#0d1914]/95 px-4 py-3 text-sm text-emerald-50 shadow-2xl backdrop-blur-md">
+   <CheckCircle2 size={17} className="shrink-0 text-emerald-400" aria-hidden="true"/>
+   <span className="flex-1 leading-snug">{message}</span>
+   <button type="button" onClick={()=>setMessage('')} aria-label="Cerrar notificación" className="shrink-0 rounded-md p-1 text-emerald-200/70 transition hover:bg-emerald-500/15 hover:text-emerald-50">
+    <X size={15} aria-hidden="true"/>
+   </button>
+  </div>
+ ):null;
  useEffect(()=>{
   if(coach||agendaOnly||!owner||!data||tutorialChecked.current)return;
   tutorialChecked.current=true;
@@ -93,7 +107,7 @@ function ClientCareContent({clientId,owner:providedOwner,coach=false,initialTab,
  }
  async function meal(plan:number,mealTime:string,rest:boolean,complete:boolean){setBusy(true);try{const existing=data?.activity.find(a=>a.kind==='meal'&&a.data.plan_id===plan&&a.data.meal_time===mealTime&&a.data.date===date&&a.data.rest===rest);await writeActivity(owner,clientId,{id:existing?.id??crypto.randomUUID(),kind:'meal',data:{date,plan_id:plan,meal_time:mealTime,rest,completed:complete}});await load();}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
  const syncNotice=<div role="status" className={sync.needsAttention?'care-notice':undefined}><span>{sync.message}</span>{sync.needsAttention&&!sync.offline&&<button onClick={()=>void load()}>Reintentar sincronización</button>}{sync.error?.kind==='session'&&<Link href="/">Ir a iniciar sesión</Link>}</div>;
- if(agendaOnly)return <>{sync.needsAttention?syncNotice:<div role="status" className="care-sync-status">{sync.message}</div>}{message&&<p role="status" className="care-notice">{message}</p>}{!sync.restricted&&<CareAgenda data={data} clientName={coach?db.getClient(clientId)?.name:undefined} coach={coach} onSaved={()=>void load()} onSave={saveActivity} entrance/>}</>;
+ if(agendaOnly)return <>{sync.needsAttention?syncNotice:<div role="status" className="care-sync-status">{sync.message}</div>}{toastNotice}{!sync.restricted&&<CareAgenda data={data} clientName={coach?db.getClient(clientId)?.name:undefined} coach={coach} onSaved={()=>void load()} onSave={saveActivity} entrance/>}</>;
  const today=trainingDateValue();
  const qState=data?extractQuestionnaireState(data.activity):{latestConfig:null,enabled:false,response:null};
  const routineQState=data?extractRoutineQuestionnaireState(data.activity):{latestConfig:null,enabled:false,response:null,data:null};
@@ -145,7 +159,7 @@ function ClientCareContent({clientId,owner:providedOwner,coach=false,initialTab,
     <button type="button" onClick={()=>void navigator.clipboard.writeText(window.location.origin+'/portal').then(()=>setMessage('Enlace copiado.')).catch(()=>setMessage('Copia el enlace desde Abrir portal.'))}>Copiar enlace</button>
    </div>
   </section>}
-  {message&&<p role="status" className="care-notice">{message}</p>}
+  {toastNotice}
   {!coach&&data&&qState.enabled&&!qState.response&&<PortalOnboardingQuestionnaire onSave={saveActivity} onSaved={()=>void load()}/>}
   <PortalTabs tab={activeTab} onChange={setTab} dietPending={dietNotice.pending} animate={!coach} visibleTabs={coach?undefined:portalVisibility.visibility}/>
   {data&&<div className="portal-panels">

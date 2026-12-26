@@ -91,6 +91,11 @@ export function AdminPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [auditFilter, setAuditFilter] = useState<AuditFilter>("all");
@@ -1036,9 +1041,20 @@ export function AdminPanel() {
             </div>
           )}
           {notice && (
-            <div role="status" className="admin-alert is-notice">
-              <CheckCircle2 size={16} />
-              <span>{notice}</span>
+            <div
+              role="status"
+              className="fixed bottom-5 right-5 z-50 flex max-w-md items-center gap-2.5 rounded-xl border border-emerald-500/40 bg-[#0d1914]/95 px-4 py-3 text-sm text-emerald-50 shadow-2xl backdrop-blur-md"
+            >
+              <CheckCircle2 size={17} className="shrink-0 text-emerald-400" aria-hidden="true" />
+              <span className="flex-1 leading-snug">{notice}</span>
+              <button
+                type="button"
+                onClick={() => setNotice("")}
+                aria-label="Cerrar notificación"
+                className="shrink-0 rounded-md p-1 text-emerald-200/70 transition hover:bg-emerald-500/15 hover:text-emerald-50"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
             </div>
           )}
 
