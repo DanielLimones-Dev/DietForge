@@ -91,6 +91,9 @@ export function createPortalInviteHandler(options: Options) {
       if (invited.ok) {
         return Response.json({ emailSent: true, alreadyRegistered: false, method: 'invite' });
       }
+      if (invited.status === 429) {
+        return fail('Espera 60 segundos antes de reenviar otro correo a este cliente.', 429);
+      }
 
       // If the client already has a Supabase Auth user, send a one-click link that also lets them set a password.
       const otpRedirect = new URL('/auth/callback?next=password&portal=1', origin);
@@ -113,7 +116,17 @@ export function createPortalInviteHandler(options: Options) {
         return Response.json({ emailSent: true, alreadyRegistered: true, method: 'magic_link' });
       }
 
-      return fail('Acceso habilitado, pero Supabase/Resend rechazó el envío del correo.', 502);
+      const otpError = (await otp.json().catch(() => ({}))) as {
+        error_code?: string;
+        msg?: string;
+        message?: string;
+        error_description?: string;
+      };
+      if (otp.status === 429 || otpError.error_code === 'over_email_send_rate_limit') {
+        return fail('Espera 60 segundos antes de reenviar otro correo a este cliente.', 429);
+      }
+      const detail = otpError.msg || otpError.message || otpError.error_description || `HTTP ${otp.status}`;
+      return fail(`Supabase/Resend rechazó el envío (${detail}).`, 502);
     } catch {
       return fail('No se pudo enviar el correo de acceso.', 502);
     }
