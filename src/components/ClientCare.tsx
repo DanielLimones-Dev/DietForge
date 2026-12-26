@@ -25,7 +25,7 @@ import {useDietNotice} from '@/lib/use-diet-notice';
 import {PortalMesocycle} from './PortalMesocycle';
 import {PortalDietCard,PortalPublishDrafts,PortalTabs} from './portal/PortalParts';
 import {PortalHelpButton,PortalTutorialModal} from './PortalGuide';
-import {ArrowLeft,CalendarDays,CheckCircle2,HelpCircle,Salad,TrendingUp,X} from 'lucide-react';
+import {ArrowLeft,CalendarDays,CheckCircle2,Copy,ExternalLink,HelpCircle,Mail,Salad,TrendingUp,X} from 'lucide-react';
 type ClientCareProps={clientId:number;owner?:string;coach?:boolean;initialTab?:string;showAccess?:boolean;agendaOnly?:boolean;targetCheckIn?:string};
 export function ClientCare(props:ClientCareProps){
  return <ClientCareContent key={`${props.owner??'coach'}:${props.clientId}:${!!props.coach}:${props.showAccess!==false}`} {...props}/>;
@@ -137,26 +137,38 @@ function ClientCareContent({clientId,owner:providedOwner,coach=false,initialTab,
    </div>
    {!!facts.length&&<div className="portal-facts">{facts.map(fact=><button type="button" key={fact.label} className="portal-fact" onClick={()=>setTab(fact.key)}><span className="portal-fact-icon" aria-hidden="true"><fact.icon size={17}/></span><span className="portal-fact-copy"><small>{fact.label}</small><strong>{fact.value}</strong></span></button>)}</div>}
   </header>
-  {coach&&showAccess&&<section className="care-card portal-access-card">
-   <header className="portal-section-head">
+  {coach&&showAccess&&<section className="care-card portal-access-card space-y-4">
+   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
     <div className="flex items-center gap-2.5 flex-wrap">
      <span className="portal-kicker">Portal del cliente</span>
-     <span className={enabled?'portal-status is-on':'portal-status is-off'} style={{padding:'3px 9px',fontSize:11}}>{enabled?'Acceso habilitado':'Sin acceso activo'}</span>
+     <span className={enabled?'portal-status is-on':'portal-status is-off'} style={{padding:'3px 10px',fontSize:11}}>{enabled?'Acceso habilitado':'Sin acceso activo'}</span>
     </div>
-    <div className="flex items-center gap-1.5 flex-wrap">
-     <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 mr-1">Modalidad:</span>
-     {(['presencial','online'] as const).map(mod=><button key={mod} type="button" disabled={busy} onClick={()=>changeModality(mod)} className={modality===mod?'portal-button portal-button-primary':'portal-button'} style={{minHeight:30,padding:'0 10px',fontSize:11.5}}>{mod==='online'?'Online':'Presencial'}</button>)}
-     {(modality==='online'||qState.enabled)&&<button type="button" disabled={busy} onClick={()=>void toggleQuestionnaire(!qState.enabled)} className={qState.enabled?'portal-button portal-button-primary':'portal-button'} style={{minHeight:30,padding:'0 10px',fontSize:11.5}}>{qState.response?'Cuestionario completado':qState.enabled?'Cuestionario inicial: Activo':'Habilitar cuestionario'}</button>}
-     <button type="button" disabled={busy} onClick={()=>void toggleRoutineOnly(!routineOnlyState.enabled)} className={routineOnlyState.enabled?'portal-button portal-button-primary':'portal-button'} style={{minHeight:30,padding:'0 10px',fontSize:11.5}}>{routineOnlyState.enabled?'Check-in: Solo rutina':'Solo rutina'}</button>
-     <button type="button" disabled={busy} onClick={()=>void toggleRoutineQuestionnaire(!routineQState.enabled)} className={routineQState.enabled?'portal-button portal-button-primary':'portal-button'} style={{minHeight:30,padding:'0 10px',fontSize:11.5}}>{routineQState.response?'Cuestionario rutina: Completado':routineQState.enabled?'Cuestionario rutina: Activo':'Cuestionario rutina'}</button>
+    <div className="flex items-center gap-2 flex-wrap">
+     <a className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-emerald-100/90 transition hover:bg-white/[0.07]" href="/portal" target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden="true"/>Abrir portal</a>
+     <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-emerald-100/90 transition hover:bg-white/[0.07]" onClick={()=>void navigator.clipboard.writeText(window.location.origin+'/portal').then(()=>setMessage('Enlace copiado.')).catch(()=>setMessage('Copia el enlace desde Abrir portal.'))}><Copy size={13} aria-hidden="true"/>Copiar enlace</button>
     </div>
-   </header>
-   <div className="care-form care-access-form">
-    <label>Correo autorizado<input type="email" value={email} onChange={e=>{emailEdited.current=true;setEmail(e.target.value);}}/></label>
-    <button disabled={busy||!email} onClick={()=>void access(true)}>Habilitar</button>
-    <button disabled={busy||!enabled} onClick={()=>void access(false)}>Revocar</button>
-    <a className="care-portal-link" href="/portal" target="_blank" rel="noopener noreferrer">Abrir portal</a>
-    <button type="button" onClick={()=>void navigator.clipboard.writeText(window.location.origin+'/portal').then(()=>setMessage('Enlace copiado.')).catch(()=>setMessage('Copia el enlace desde Abrir portal.'))}>Copiar enlace</button>
+   </div>
+   <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-end">
+    <div className="space-y-1.5">
+     <label htmlFor="portal-client-email" className="block text-xs font-medium text-emerald-100/70">Correo autorizado</label>
+     <div className="flex flex-wrap items-center gap-2">
+      <div className="relative min-w-[220px] flex-1">
+       <Mail size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300/60" aria-hidden="true"/>
+       <input id="portal-client-email" type="email" placeholder="cliente@correo.com" value={email} onChange={e=>{emailEdited.current=true;setEmail(e.target.value);}} className="h-10 w-full rounded-xl border border-white/12 bg-black/25 pl-9 pr-3 text-sm text-white placeholder:text-white/35 focus:border-emerald-400/60 focus:outline-none"/>
+      </div>
+      <button type="button" disabled={busy||!email} onClick={()=>void access(true)} className="h-10 rounded-xl bg-emerald-400 px-4 text-xs font-semibold text-emerald-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-45">{enabled?'Reenviar acceso':'Habilitar'}</button>
+      <button type="button" disabled={busy||!enabled} onClick={()=>void access(false)} className="h-10 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 text-xs font-medium text-emerald-50/85 transition hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-40">Revocar</button>
+     </div>
+    </div>
+    <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+     <div className="inline-flex items-center rounded-xl border border-white/10 bg-black/25 p-1">
+      <span className="px-2 text-[11px] font-medium text-emerald-100/55">Modalidad</span>
+      {(['presencial','online'] as const).map(mod=><button key={mod} type="button" disabled={busy} onClick={()=>changeModality(mod)} className={modality===mod?'rounded-lg bg-emerald-400 px-2.5 py-1 text-xs font-semibold text-emerald-950 transition':'rounded-lg px-2.5 py-1 text-xs font-medium text-emerald-100/75 transition hover:text-white'}>{mod==='online'?'Online':'Presencial'}</button>)}
+     </div>
+     {(modality==='online'||qState.enabled)&&<button type="button" disabled={busy} onClick={()=>void toggleQuestionnaire(!qState.enabled)} className={qState.enabled?'inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-400/15 px-3 py-2 text-xs font-medium text-emerald-200 transition':'inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-emerald-100/70 transition hover:bg-white/[0.06]'}><span className={qState.enabled?'h-1.5 w-1.5 rounded-full bg-emerald-400':'h-1.5 w-1.5 rounded-full bg-white/30'} aria-hidden="true"/>{qState.response?'Cuestionario completado':qState.enabled?'Cuestionario inicial: Activo':'Cuestionario inicial'}</button>}
+     <button type="button" disabled={busy} onClick={()=>void toggleRoutineOnly(!routineOnlyState.enabled)} className={routineOnlyState.enabled?'inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-400/15 px-3 py-2 text-xs font-medium text-emerald-200 transition':'inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-emerald-100/70 transition hover:bg-white/[0.06]'}><span className={routineOnlyState.enabled?'h-1.5 w-1.5 rounded-full bg-emerald-400':'h-1.5 w-1.5 rounded-full bg-white/30'} aria-hidden="true"/>{routineOnlyState.enabled?'Check-in: Solo rutina':'Solo rutina'}</button>
+     <button type="button" disabled={busy} onClick={()=>void toggleRoutineQuestionnaire(!routineQState.enabled)} className={routineQState.enabled?'inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-400/15 px-3 py-2 text-xs font-medium text-emerald-200 transition':'inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-emerald-100/70 transition hover:bg-white/[0.06]'}><span className={routineQState.enabled?'h-1.5 w-1.5 rounded-full bg-emerald-400':'h-1.5 w-1.5 rounded-full bg-white/30'} aria-hidden="true"/>{routineQState.response?'Cuestionario rutina: Listo':routineQState.enabled?'Cuestionario rutina: Activo':'Cuestionario rutina'}</button>
+    </div>
    </div>
   </section>}
   {toastNotice}
