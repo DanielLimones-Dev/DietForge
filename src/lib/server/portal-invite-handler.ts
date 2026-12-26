@@ -92,8 +92,8 @@ export function createPortalInviteHandler(options: Options) {
         return Response.json({ emailSent: true, alreadyRegistered: false, method: 'invite' });
       }
 
-      // If the client already has a Supabase Auth user, send a one-click portal access link instead.
-      const otpRedirect = new URL('/auth/callback?next=portal', origin);
+      // If the client already has a Supabase Auth user, send a one-click link that also lets them set a password.
+      const otpRedirect = new URL('/auth/callback?next=password&portal=1', origin);
       const otpUrl = new URL('/auth/v1/otp', options.url);
       otpUrl.searchParams.set('redirect_to', otpRedirect.toString());
       const otp = await options.fetch(otpUrl, {
